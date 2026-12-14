@@ -43,44 +43,49 @@ html, body, [class*="css"] {
   background-color: var(--bg-canvas);
 }
 
-/* Trim redundant Streamlit chrome while preserving sidebar toggle & a11y */
+/* Remove Streamlit Deploy button & chrome without breaking sidebar toggle */
 #MainMenu { visibility: hidden; }
 footer { visibility: hidden; }
+.stAppDeployButton,
+[data-testid="stAppDeployButton"],
+[data-testid="stToolbarActions"] {
+  display: none !important;
+}
 header[data-testid="stHeader"] {
   background: transparent;
 }
 
+/* Maximize main content width cleanly across both 1024px and 1440px+ viewports */
+[data-testid="stMainBlockContainer"],
 .block-container {
-  padding-top: 2rem !important;
-  padding-bottom: 3rem !important;
-  max-width: 1360px;
+  max-width: 100% !important;
+  padding-top: 1.5rem !important;
+  padding-left: 2rem !important;
+  padding-right: 2rem !important;
+  padding-bottom: 2.5rem !important;
 }
 
-h1, h2, h3 {
-  font-family: var(--font-display) !important;
-  letter-spacing: -0.025em;
-  color: var(--ink-primary) !important;
-}
-
-/* Sidebar — flat pit-wall navigation rail */
+/* Slim, fixed-proportion sidebar navigation rail */
 [data-testid="stSidebar"] {
   background-color: #0E1014;
   border-right: 1px solid var(--border-hairline);
+  min-width: 212px !important;
+  max-width: 224px !important;
 }
 
-[data-testid="stSidebar"] .block-container {
-  padding-top: 1.5rem !important;
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+  padding-top: 1.25rem !important;
 }
 
 .brand-mark {
-  padding: 0 4px 16px 4px;
+  padding: 0 4px 14px 4px;
   border-bottom: 1px solid var(--border-hairline);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--ink-primary);
@@ -94,62 +99,68 @@ h1, h2, h3 {
   width: 8px;
   height: 8px;
   background-color: var(--accent-signal);
+  flex-shrink: 0;
 }
 
 .brand-sub {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   color: var(--ink-muted);
   margin-top: 4px;
   letter-spacing: 0.03em;
 }
 
-/* Transform sidebar radio into crisp architectural nav items */
-[data-testid="stSidebar"] [role="radiogroup"] {
-  gap: 2px;
+/* Crisp architectural sidebar navigation buttons (zero fragile radio DOM hacks) */
+[data-testid="stSidebar"] .stButton {
+  margin-bottom: 2px !important;
 }
 
-[data-testid="stSidebar"] [role="radiogroup"] label {
-  padding: 9px 12px !important;
+[data-testid="stSidebar"] .stButton > button {
+  width: 100% !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  padding: 8px 12px !important;
   border-radius: 4px !important;
-  border-left: 2px solid transparent;
-  transition: background-color 140ms ease, color 140ms ease;
-  margin-bottom: 0 !important;
-}
-
-[data-testid="stSidebar"] [role="radiogroup"] label:hover {
-  background-color: var(--bg-elevated);
-}
-
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-  background-color: var(--bg-surface);
-  border-left: 2px solid var(--accent-signal);
-}
-
-[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child {
-  display: none !important;
-}
-
-[data-testid="stSidebar"] [role="radiogroup"] label p {
   font-family: var(--font-body) !important;
-  font-size: 0.88rem !important;
-  font-weight: 500 !important;
-  color: var(--ink-secondary) !important;
+  font-size: 0.86rem !important;
+  line-height: 1.3 !important;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease !important;
 }
 
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {
+[data-testid="stSidebar"] .stButton > button > div {
+  width: 100% !important;
+  text-align: left !important;
+}
+
+[data-testid="stSidebar"] .stButton > button[kind="secondary"] {
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  border-left: 2px solid transparent !important;
+  color: var(--ink-secondary) !important;
+  font-weight: 500 !important;
+}
+
+[data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover {
+  background-color: var(--bg-elevated) !important;
+  color: var(--ink-primary) !important;
+}
+
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-hairline) !important;
+  border-left: 2px solid var(--accent-signal) !important;
   color: var(--ink-primary) !important;
   font-weight: 600 !important;
 }
 
 .sidebar-meta {
-  margin-top: 20px;
-  padding-top: 14px;
+  margin-top: 18px;
+  padding-top: 12px;
   border-top: 1px solid var(--border-hairline);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--ink-muted);
-  line-height: 1.8;
+  line-height: 1.85;
 }
 
 .sidebar-meta-row {
@@ -163,21 +174,42 @@ h1, h2, h3 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial page masthead — typography + hairline, zero boxed banners or pills */
+/* Unmistakable high-contrast segmented control active state */
+[data-testid="stButtonGroup"] button {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-hairline) !important;
+  color: var(--ink-secondary) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.78rem !important;
+  white-space: nowrap !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+[data-testid="stButtonGroup"] button[aria-pressed="true"],
+[data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+button[data-testid="stBaseButton-segmented_controlActive"] {
+  background-color: var(--accent-signal) !important;
+  border-color: var(--accent-signal) !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+/* Editorial page masthead — div headings immune to Streamlit .stMarkdown h1/h2 overrides */
 .masthead {
-  padding-bottom: 16px;
-  margin-bottom: 24px;
+  padding-bottom: 14px;
+  margin-bottom: 20px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .masthead-kicker {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 500;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-muted);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .masthead-kicker .sep {
@@ -191,9 +223,9 @@ h1, h2, h3 {
 
 .masthead-title {
   font-family: var(--font-display);
-  font-size: 1.9rem;
+  font-size: 1.75rem;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.028em;
   line-height: 1.15;
   color: var(--ink-primary);
   margin: 0;
@@ -201,37 +233,38 @@ h1, h2, h3 {
 
 .masthead-lead {
   font-family: var(--font-body);
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   line-height: 1.5;
   color: var(--ink-secondary);
-  margin: 8px 0 0 0;
-  max-width: 78ch;
+  margin: 6px 0 0 0;
+  max-width: 82ch;
 }
 
-/* Section header with inline right metadata */
+/* Section header with inline right metadata (immune to Streamlit h2 scaling) */
 .section-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin: 24px 0 10px 0;
-  padding-bottom: 8px;
+  margin: 22px 0 10px 0;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .section-title {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 600;
   letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--ink-primary);
   margin: 0;
 }
 
 .section-meta {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.69rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-muted);
@@ -242,7 +275,7 @@ h1, h2, h3 {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
-  padding: 22px 24px;
+  padding: 20px 22px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -251,12 +284,13 @@ h1, h2, h3 {
 
 .kicker-inline {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: 0.69rem;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--ink-muted);
 }
@@ -267,6 +301,7 @@ h1, h2, h3 {
   gap: 7px;
   color: var(--ink-secondary);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .swatch {
@@ -278,39 +313,47 @@ h1, h2, h3 {
 
 .champ-name {
   font-family: var(--font-display);
-  font-size: 2.15rem;
+  font-size: 1.95rem;
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.1;
+  line-height: 1.12;
   color: var(--ink-primary);
-  margin: 12px 0 18px 0;
+  margin: 10px 0 16px 0;
 }
 
 .champ-figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px 0;
+  gap: 10px;
+  padding: 14px 0;
   border-top: 1px solid var(--border-hairline);
   border-bottom: 1px solid var(--border-hairline);
 }
 
+.champ-figures > div {
+  min-width: 0;
+}
+
 .fig-label {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.07em;
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ink-muted);
   margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fig-val {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.55rem;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--ink-primary);
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .fig-val.accent {
@@ -320,20 +363,23 @@ h1, h2, h3 {
 .fig-sub {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--ink-muted);
   margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .champ-note {
   font-family: var(--font-body);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   line-height: 1.5;
   color: var(--ink-secondary);
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
-/* FIA-style Timing Tower list — flat hairline rows, zero nested cards */
+/* FIA-style Timing Tower list — guaranteed no horizontal clipping */
 .timing-tower {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
@@ -344,23 +390,25 @@ h1, h2, h3 {
 
 .tower-header {
   display: grid;
-  grid-template-columns: 34px 1fr 78px 66px;
+  grid-template-columns: 22px minmax(0, 1fr) 52px 48px;
+  gap: 6px;
   align-items: center;
-  padding: 10px 16px;
+  padding: 9px 12px;
   background-color: var(--bg-elevated);
   border-bottom: 1px solid var(--border-hairline);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.07em;
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ink-muted);
 }
 
 .tower-row {
   display: grid;
-  grid-template-columns: 34px 1fr 78px 66px;
+  grid-template-columns: 22px minmax(0, 1fr) 52px 48px;
+  gap: 6px;
   align-items: center;
-  padding: 11px 16px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border-hairline);
   transition: background-color 120ms ease;
 }
@@ -376,7 +424,7 @@ h1, h2, h3 {
 .tower-pos {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-muted);
 }
@@ -388,13 +436,13 @@ h1, h2, h3 {
 .tower-entity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .tower-name {
   font-family: var(--font-body);
-  font-size: 0.9rem;
+  font-size: 0.87rem;
   font-weight: 600;
   color: var(--ink-primary);
   white-space: nowrap;
@@ -404,7 +452,7 @@ h1, h2, h3 {
 
 .tower-sub {
   font-family: var(--font-body);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--ink-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -414,36 +462,39 @@ h1, h2, h3 {
 .tower-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 500;
   color: var(--ink-primary);
   text-align: right;
+  white-space: nowrap;
 }
 
 .tower-prob {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   color: var(--ink-secondary);
   text-align: right;
+  white-space: nowrap;
 }
 
 .tower-prob.pos { color: var(--accent-positive); font-weight: 600; }
 .tower-prob.neg { color: var(--accent-signal-text); font-weight: 600; }
 
-/* Horizontal Editorial KPI Ledger (replaces 4-8 boxed metric tiles) */
+/* Horizontal Editorial KPI Ledger (stays 4-up at >= 820px) */
 .kpi-ledger {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-hairline);
   border-bottom: 1px solid var(--border-hairline);
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
 .kpi-cell {
-  padding: 16px 20px;
+  padding: 14px 16px;
   border-right: 1px solid var(--border-hairline);
+  min-width: 0;
 }
 
 .kpi-cell:last-child {
@@ -452,50 +503,57 @@ h1, h2, h3 {
 
 .kpi-label {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-muted);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kpi-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.45rem;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--ink-primary);
   line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kpi-value.positive { color: var(--accent-positive); }
 
 .kpi-note {
   font-family: var(--font-body);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: var(--ink-secondary);
   margin-top: 4px;
+  line-height: 1.35;
 }
 
-/* Clean flat control panel for What-If Lab */
 .panel-label {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-muted);
   margin-bottom: 8px;
 }
 
-/* Subtle polish for Streamlit buttons & inputs */
+/* Crisp flat preset buttons */
 .stButton > button {
   background-color: var(--bg-surface) !important;
   border: 1px solid var(--border-strong) !important;
   color: var(--ink-primary) !important;
   border-radius: 4px !important;
   font-family: var(--font-mono) !important;
-  font-size: 0.76rem !important;
-  padding: 6px 12px !important;
+  font-size: 0.74rem !important;
+  padding: 6px 10px !important;
+  white-space: nowrap !important;
   transition: background-color 140ms ease, border-color 140ms ease !important;
 }
 
@@ -513,23 +571,18 @@ button:focus-visible, [role="radio"]:focus-visible, [role="tab"]:focus-visible {
   outline-offset: 2px !important;
 }
 
-/* Clean dataframe borders */
 [data-testid="stDataFrame"] {
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 820px) {
+  .kpi-ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .champ-figures {
     grid-template-columns: 1fr;
     gap: 10px;
-  }
-  .kpi-cell {
-    border-right: none;
-    border-bottom: 1px solid var(--border-hairline);
-  }
-  .kpi-cell:last-child {
-    border-bottom: none;
   }
 }
 
@@ -549,7 +602,7 @@ def render_masthead(
     lead: str,
     highlight_first: bool = False,
 ) -> str:
-    """Render a clean editorial typographic masthead with zero pills or icon boxes."""
+    """Render a clean editorial typographic masthead using role='heading' (immune to h1 overrides)."""
     formatted = []
     for i, part in enumerate(kicker_parts):
         safe = html.escape(part)
@@ -561,18 +614,18 @@ def render_masthead(
     return (
         f'<div class="masthead">'
         f'  <div class="masthead-kicker">{kicker_html}</div>'
-        f'  <h1 class="masthead-title">{html.escape(title)}</h1>'
+        f'  <div class="masthead-title" role="heading" aria-level="1">{html.escape(title)}</div>'
         f'  <p class="masthead-lead">{html.escape(lead)}</p>'
         f'</div>'
     )
 
 
 def render_section_head(title: str, meta: str = "") -> str:
-    """Render a hairline-underlined section header with optional monospace metadata."""
+    """Render a hairline-underlined section header immune to Streamlit h2 overrides."""
     meta_html = f'<span class="section-meta">{html.escape(meta)}</span>' if meta else ""
     return (
         f'<div class="section-head">'
-        f'  <h2 class="section-title">{html.escape(title)}</h2>'
+        f'  <div class="section-title" role="heading" aria-level="2">{html.escape(title)}</div>'
         f'  {meta_html}'
         f'</div>'
     )
@@ -603,14 +656,14 @@ def render_champion_feature(
         f'    <div class="champ-name">{html.escape(entity_name)}</div>'
         f'    <div class="champ-figures">'
         f'      <div>'
-        f'        <div class="fig-label">Expected Points</div>'
+        f'        <div class="fig-label">Expected Pts</div>'
         f'        <div class="fig-val">{expected_pts:.1f}</div>'
-        f'        <div class="fig-sub">P10–P90: {p10:.0f}–{p90:.0f}</div>'
+        f'        <div class="fig-sub">Range {p10:.0f}–{p90:.0f}</div>'
         f'      </div>'
         f'      <div>'
-        f'        <div class="fig-label">Title Probability</div>'
+        f'        <div class="fig-label">Title Odds</div>'
         f'        <div class="fig-val accent">{win_prob:.1f}%</div>'
-        f'        <div class="fig-sub">10,000 simulations</div>'
+        f'        <div class="fig-sub">10k sims</div>'
         f'      </div>'
         f'      <div>'
         f'        <div class="fig-label">{html.escape(secondary_label)}</div>'
@@ -645,7 +698,7 @@ def render_timing_tower(
             f'  <div class="tower-pos">{idx:02d}</div>'
             f'  <div class="tower-entity">'
             f'    <span class="swatch" style="background:{swatch};"></span>'
-            f'    <div style="min-width:0;">'
+            f'    <div style="min-width:0;flex:1;">'
             f'      <div class="tower-name">{name}</div>'
             f'      {sub_html}'
             f'    </div>'

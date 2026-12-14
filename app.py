@@ -51,12 +51,40 @@ INK_PRIMARY = "#F3F4F6"
 INK_SECONDARY = "#9EA4B0"
 INK_MUTED = "#6E7582"
 
+SHORT_TEAM = {
+    "Red Bull Racing": "Red Bull",
+    "Aston Martin": "Aston Martin",
+    "Racing Bulls": "Racing Bulls",
+}
+
+FEATURE_LABELS = {
+    "combined_pace_prior": "Car + Driver Prior",
+    "driver_form_ewma": "Recent Driver Form",
+    "team_quali_pace": "Car Quali Pace",
+    "team_race_pace": "Car Race Pace",
+    "team_recent_pts_per_car": "Team Pts / Car",
+    "team_dnf_rate": "Team DNF Rate",
+    "driver_quali_skill": "Driver Quali Skill",
+    "races_with_team": "Team Stint Tenure",
+    "driver_dnf_rate": "Driver DNF Rate",
+    "driver_circuit_affinity": "Circuit Affinity",
+    "driver_skill": "Driver Overall Skill",
+    "driver_race_skill": "Driver Race Skill",
+    "round_progress": "Season Progress",
+    "driver_experience": "Career Experience",
+    "driver_racecraft": "Grid-to-Finish Gain",
+    "driver_excess_dnf_rate": "Driver Excess DNF",
+    "team_circuit_affinity": "Car Circuit Affinity",
+    "team_pace_trend": "Car Upgrade Trend",
+    "is_reg_reset_year": "Reg Reset Flag",
+}
+
 PLOTLY_BASE = dict(
     template="plotly_dark",
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor=CHART_BG,
     font=dict(family="IBM Plex Sans, sans-serif", color=INK_PRIMARY, size=12),
-    margin=dict(l=12, r=24, t=22, b=28),
+    margin=dict(l=12, r=28, t=22, b=36),
     hoverlabel=dict(
         bgcolor="#0B0C0E",
         bordercolor="#343A46",
@@ -68,20 +96,70 @@ PLOTLY_BASE = dict(
 def style_figure(fig: go.Figure, x_title: str = "", y_title: str = "") -> go.Figure:
     fig.update_layout(**PLOTLY_BASE)
     fig.update_xaxes(
-        title=dict(text=x_title, font=dict(size=11, color=INK_SECONDARY)),
+        title=dict(text=x_title, font=dict(size=11, color=INK_SECONDARY), standoff=10),
         gridcolor=GRID_HAIRLINE,
         zerolinecolor=ZERO_LINE,
         linecolor=GRID_HAIRLINE,
+        automargin=True,
+        tickangle=0,
         tickfont=dict(family="IBM Plex Mono, monospace", size=11, color=INK_SECONDARY),
     )
     fig.update_yaxes(
-        title=dict(text=y_title, font=dict(size=11, color=INK_SECONDARY)),
+        title=dict(text=y_title, font=dict(size=11, color=INK_SECONDARY), standoff=8),
         gridcolor=GRID_HAIRLINE,
         zerolinecolor=ZERO_LINE,
         linecolor=GRID_HAIRLINE,
+        automargin=True,
         tickfont=dict(family="IBM Plex Sans, sans-serif", size=11, color=INK_PRIMARY),
     )
     return fig
+
+
+def _compute_scatter_label_positions(df: pd.DataFrame) -> list[str]:
+    """Assign non-overlapping text positions to nearby drivers in the 2D quadrant plot."""
+    xs = df["TeamPace"].to_numpy(dtype=float)
+    ys = df["DriverSkill"].to_numpy(dtype=float)
+    x_span = max(float(xs.max() - xs.min()), 1.0)
+    y_span = max(float(ys.max() - ys.min()), 0.5)
+
+    # Curated offsets for known close teammate/midfield clusters + distance fallback
+    overrides = {
+        "Lewis Hamilton": "bottom center",
+        "Charles Leclerc": "top center",
+        "George Russell": "top right",
+        "Kimi Antonelli": "top center",
+        "Oscar Piastri": "bottom left",
+        "Lando Norris": "top center",
+        "Fernando Alonso": "top left",
+        "Alexander Albon": "middle left",
+        "Carlos Sainz": "top center",
+        "Gabriel Bortoleto": "top right",
+        "Franco Colapinto": "bottom right",
+        "Nico Hulkenberg": "top right",
+        "Pierre Gasly": "top left",
+        "Isack Hadjar": "top right",
+        "Liam Lawson": "top right",
+        "Arvid Lindblad": "bottom center",
+        "Sergio Perez": "top right",
+        "Valtteri Bottas": "bottom right",
+        "Lance Stroll": "bottom center",
+        "Oliver Bearman": "top right",
+        "Rafael Camara": "bottom center",
+        "Max Verstappen": "middle left",
+    }
+    positions = []
+    for idx, drv in enumerate(df["Driver"].tolist()):
+        if drv in overrides:
+            positions.append(overrides[drv])
+            continue
+        # Fallback: place label away from nearest neighbor
+        dx = (xs - xs[idx]) / x_span
+        dy = (ys - ys[idx]) / y_span
+        dist = np.hypot(dx, dy)
+        dist[idx] = 999.0
+        nn = int(np.argmin(dist))
+        positions.append("bottom center" if dy[nn] > 0 else "top center")
+    return positions
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +228,19 @@ NAV_PAGES = [
     "What-If Lab",
     "Validation",
 ]
-page = st.sidebar.radio("Navigation", NAV_PAGES, label_visibility="collapsed")
+st.session_state.setdefault("nav_page", NAV_PAGES[0])
+for nav_label in NAV_PAGES:
+    is_active = st.session_state["nav_page"] == nav_label
+    if st.sidebar.button(
+        nav_label,
+        key=f"nav_{nav_label}",
+        type="primary" if is_active else "secondary",
+        width="stretch",
+    ):
+        st.session_state["nav_page"] = nav_label
+        st.rerun()
+
+page = st.session_state["nav_page"]
 
 st.sidebar.markdown(
     f"""
@@ -180,16 +270,14 @@ if page == "2027 Forecast":
         unsafe_allow_html=True,
     )
 
-    ctrl_col1, ctrl_col2 = st.columns([2, 3])
-    with ctrl_col1:
-        view_mode = st.segmented_control(
-            "Championship",
-            options=["Drivers", "Constructors"],
-            default="Drivers",
-            label_visibility="collapsed",
-        )
-        if view_mode is None:
-            view_mode = "Drivers"
+    view_mode = st.segmented_control(
+        "Championship",
+        options=["Drivers", "Constructors"],
+        default="Drivers",
+        label_visibility="collapsed",
+    )
+    if view_mode is None:
+        view_mode = "Drivers"
 
     if view_mode == "Drivers":
         leader = drv_2027.iloc[0]
@@ -198,7 +286,7 @@ if page == "2027 Forecast":
         wcc_top = cons_2027.iloc[0]
         wcc_2 = cons_2027.iloc[1]
 
-        hero_left, hero_right = st.columns([1.35, 1.0], gap="medium")
+        hero_left, hero_right = st.columns([1.15, 1.05], gap="medium")
         with hero_left:
             st.markdown(
                 render_champion_feature(
@@ -210,15 +298,15 @@ if page == "2027 Forecast":
                     p10=leader["PointsP10"],
                     p90=leader["PointsP90"],
                     win_prob=leader["WinProbability"],
-                    secondary_label="Projected Margin",
-                    secondary_value=f"+{gap:.1f} pts",
-                    secondary_sub=f"ahead of {runner_up['Driver'].split()[-1]}",
+                    secondary_label="Margin to P2",
+                    secondary_value=f"+{gap:.1f}",
+                    secondary_sub=f"pts vs {runner_up['Driver'].split()[-1]}",
                     note=(
-                        f"{leader['Driver']} enters 2027 with the grid's highest teammate-adjusted skill rating "
-                        f"and strong late-2026 form (120 pts in the final 6 rounds). Defending champion "
-                        f"{runner_up['Driver']} trails by {gap:.0f} expected points, while {wcc_top['Team']} "
+                        f"{leader['Driver']} enters 2027 with the grid's top teammate-adjusted skill rating "
+                        f"and late-2026 momentum (120 pts in the final 6 rounds). Defending champion "
+                        f"{runner_up['Driver']} sits {gap:.0f} pts back, while {wcc_top['Team']} "
                         f"({wcc_top['WinProbability']:.1f}%) and {wcc_2['Team']} ({wcc_2['WinProbability']:.1f}%) "
-                        f"are virtually deadlocked for the Constructors' title."
+                        f"are deadlocked for the Constructors' title."
                     ),
                 ),
                 unsafe_allow_html=True,
@@ -229,7 +317,7 @@ if page == "2027 Forecast":
                 {
                     "swatch": TEAM_COLORS.get(r["Team"], "#6E7582"),
                     "name": r["Driver"],
-                    "sub": f"{r['Team']} · 2026: {r['PrevYearPoints']:.0f} pts",
+                    "sub": SHORT_TEAM.get(r["Team"], r["Team"]),
                     "col3": f"{r['ExpectedPoints']:.1f}",
                     "col4": f"{r['WinProbability']:.1f}%",
                     "col4_cls": "pos" if i == 0 else "",
@@ -244,102 +332,119 @@ if page == "2027 Forecast":
         st.markdown(
             render_section_head(
                 "Projected Championship Points & Uncertainty",
-                "HORIZONTAL BARS = MEAN · WHISKERS = P10–P90 MONTE CARLO RANGE",
+                "BAR = EXPECTED MEAN · WHISKERS = P10–P90 RANGE · LABELS PLACED CLEAR OF P90",
             ),
             unsafe_allow_html=True,
         )
 
-        top_n = st.slider("Drivers displayed", min_value=8, max_value=len(drv_2027), value=14)
+        top_n = st.slider("Drivers displayed", min_value=8, max_value=len(drv_2027), value=12)
         plot_df = drv_2027.head(top_n).iloc[::-1].copy()
 
-        c_pts, c_odds = st.columns([1.45, 1.0], gap="medium")
-        with c_pts:
-            fig_pts = go.Figure(
-                go.Bar(
-                    y=plot_df["Driver"],
-                    x=plot_df["ExpectedPoints"],
-                    orientation="h",
-                    marker=dict(
-                        color=[TEAM_COLORS.get(t, "#64748B") for t in plot_df["Team"]],
-                        line=dict(color="rgba(243,244,246,0.22)", width=0.8),
-                    ),
-                    error_x=dict(
-                        type="data",
-                        symmetric=False,
-                        array=(plot_df["PointsP90"] - plot_df["ExpectedPoints"]).clip(lower=0),
-                        arrayminus=(plot_df["ExpectedPoints"] - plot_df["PointsP10"]).clip(lower=0),
-                        color="rgba(243,244,246,0.58)",
-                        thickness=1.4,
-                        width=3,
-                    ),
-                    text=[
-                        f"{pts:.0f}  ({p10:.0f}–{p90:.0f})"
-                        for pts, p10, p90 in zip(
-                            plot_df["ExpectedPoints"], plot_df["PointsP10"], plot_df["PointsP90"]
-                        )
-                    ],
-                    textposition="outside",
-                    textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
-                    customdata=np.stack(
-                        [plot_df["Team"], plot_df["WinProbability"], plot_df["PrevYearPoints"]],
-                        axis=-1,
-                    ),
-                    hovertemplate=(
-                        "<b>%{y}</b> (%{customdata[0]})<br>"
-                        "Expected: <b>%{x:.1f} pts</b><br>"
-                        "Title Odds: %{customdata[1]:.1f}%<br>"
-                        "2026 Actual: %{customdata[2]:.0f} pts<extra></extra>"
-                    ),
-                )
+        # Full-width bar chart with text labels anchored cleanly PAST the P90 whisker (zero overlap!)
+        fig_pts = go.Figure()
+        fig_pts.add_trace(
+            go.Bar(
+                y=plot_df["Driver"],
+                x=plot_df["ExpectedPoints"],
+                orientation="h",
+                marker=dict(
+                    color=[TEAM_COLORS.get(t, "#64748B") for t in plot_df["Team"]],
+                    line=dict(color="rgba(243,244,246,0.22)", width=0.8),
+                ),
+                error_x=dict(
+                    type="data",
+                    symmetric=False,
+                    array=(plot_df["PointsP90"] - plot_df["ExpectedPoints"]).clip(lower=0),
+                    arrayminus=(plot_df["ExpectedPoints"] - plot_df["PointsP10"]).clip(lower=0),
+                    color="rgba(243,244,246,0.62)",
+                    thickness=1.4,
+                    width=3.5,
+                ),
+                customdata=np.stack(
+                    [plot_df["Team"], plot_df["PointsP10"], plot_df["PointsP90"], plot_df["WinProbability"]],
+                    axis=-1,
+                ),
+                hovertemplate=(
+                    "<b>%{y}</b> (%{customdata[0]})<br>"
+                    "Expected: <b>%{x:.1f} pts</b><br>"
+                    "P10–P90: %{customdata[1]:.0f}–%{customdata[2]:.0f}<br>"
+                    "Title Odds: %{customdata[3]:.1f}%<extra></extra>"
+                ),
+                showlegend=False,
             )
-            fig_pts.update_layout(height=max(430, top_n * 31), showlegend=False)
-            style_figure(fig_pts, x_title="Expected Season Points (24 GPs + 10 Sprints)")
-            fig_pts.update_xaxes(range=[0, max(plot_df["PointsP90"].max() * 1.24, 520)])
-            st.plotly_chart(fig_pts, width="stretch")
+        )
+        fig_pts.add_trace(
+            go.Scatter(
+                x=plot_df["PointsP90"] + 12,
+                y=plot_df["Driver"],
+                mode="text",
+                text=[
+                    f"{pts:.0f} pts  [{p10:.0f}–{p90:.0f}]"
+                    for pts, p10, p90 in zip(
+                        plot_df["ExpectedPoints"], plot_df["PointsP10"], plot_df["PointsP90"]
+                    )
+                ],
+                textposition="middle right",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        fig_pts.update_layout(height=max(390, top_n * 33), showlegend=False)
+        style_figure(fig_pts, x_title="Expected Points (24 GPs + 10 Sprints)")
+        fig_pts.update_xaxes(range=[0, max(plot_df["PointsP90"].max() * 1.32, 610)])
+        st.plotly_chart(fig_pts, width="stretch")
 
-        with c_odds:
-            odds_df = drv_2027[drv_2027["Top3Probability"] >= 1.5].head(10).iloc[::-1]
-            fig_odds = go.Figure()
-            fig_odds.add_trace(
-                go.Bar(
-                    name="Title Win %",
-                    y=odds_df["Driver"],
-                    x=odds_df["WinProbability"],
-                    orientation="h",
-                    marker=dict(color="#E10600"),
-                    text=[f"{v:.1f}%" for v in odds_df["WinProbability"]],
-                    textposition="outside",
-                    textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_PRIMARY),
-                )
+        st.markdown(
+            render_section_head("Calibrated Title & Top-3 Probabilities", "CONTENDERS WITH >= 1.5% TOP-3 ODDS"),
+            unsafe_allow_html=True,
+        )
+        odds_df = drv_2027[drv_2027["Top3Probability"] >= 1.5].head(8).iloc[::-1]
+        fig_odds = go.Figure()
+        fig_odds.add_trace(
+            go.Bar(
+                name="Title Win %",
+                y=odds_df["Driver"],
+                x=odds_df["WinProbability"],
+                orientation="h",
+                marker=dict(color="#E10600"),
+                text=[f"{v:.1f}%" for v in odds_df["WinProbability"]],
+                textposition="outside",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_PRIMARY),
             )
-            fig_odds.add_trace(
-                go.Bar(
-                    name="Top-3 Finish %",
-                    y=odds_df["Driver"],
-                    x=odds_df["Top3Probability"],
-                    orientation="h",
-                    marker=dict(color="#4B5563"),
-                    text=[f"{v:.0f}%" for v in odds_df["Top3Probability"]],
-                    textposition="outside",
-                    textfont=dict(family="IBM Plex Mono, monospace", size=10, color=INK_SECONDARY),
-                )
+        )
+        fig_odds.add_trace(
+            go.Bar(
+                name="Top-3 Finish %",
+                y=odds_df["Driver"],
+                x=odds_df["Top3Probability"],
+                orientation="h",
+                marker=dict(color="#4B5563"),
+                text=[f"{v:.0f}%" for v in odds_df["Top3Probability"]],
+                textposition="outside",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10, color=INK_SECONDARY),
             )
-            fig_odds.update_layout(
-                barmode="group",
-                height=max(430, top_n * 31),
-                legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1.0, font=dict(size=11)),
-            )
-            style_figure(fig_odds, x_title="Simulated Outcome Probability (%)")
-            fig_odds.update_xaxes(range=[0, 114])
-            st.plotly_chart(fig_odds, width="stretch")
+        )
+        fig_odds.update_layout(
+            barmode="group",
+            height=330,
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+        )
+        style_figure(fig_odds, x_title="Probability (%)")
+        fig_odds.update_xaxes(range=[0, 112])
+        st.plotly_chart(fig_odds, width="stretch")
 
         st.markdown(
             render_section_head("Full 2027 Drivers' Timing Sheet", "22 DRIVERS · SORTABLE"),
             unsafe_allow_html=True,
         )
         tbl = drv_2027.copy()
-        tbl["YoYDelta"] = tbl["ExpectedPoints"] - tbl["PrevYearPoints"]
-        tbl["Range"] = tbl.apply(lambda r: f"{r['PointsP10']:.0f} – {r['PointsP90']:.0f}", axis=1)
+        tbl["YoYDelta"] = (tbl["ExpectedPoints"] - tbl["PrevYearPoints"]).round(1)
+        tbl["ExpectedPoints"] = tbl["ExpectedPoints"].round(1)
+        tbl["WinProbability"] = tbl["WinProbability"].round(1)
+        tbl["Top3Probability"] = tbl["Top3Probability"].round(1)
+        tbl["ExpectedWins"] = tbl["ExpectedWins"].round(1)
+        tbl["Range"] = tbl.apply(lambda r: f"{r['PointsP10']:.0f}–{r['PointsP90']:.0f}", axis=1)
         st.dataframe(
             tbl[
                 [
@@ -351,7 +456,6 @@ if page == "2027 Forecast":
                     "WinProbability",
                     "Top3Probability",
                     "ExpectedWins",
-                    "ExpectedPodiums",
                     "PrevYearPoints",
                     "YoYDelta",
                 ]
@@ -361,14 +465,13 @@ if page == "2027 Forecast":
             column_config={
                 "PredictedPosition": st.column_config.NumberColumn("Pos", format="%02d", width="small"),
                 "Driver": st.column_config.TextColumn("Driver"),
-                "Team": st.column_config.TextColumn("2027 Team"),
-                "ExpectedPoints": st.column_config.NumberColumn("Exp. Pts", format="%.1f"),
+                "Team": st.column_config.TextColumn("Team"),
+                "ExpectedPoints": st.column_config.NumberColumn("Exp Pts", format="%.1f"),
                 "Range": st.column_config.TextColumn("P10–P90"),
                 "WinProbability": st.column_config.ProgressColumn("Title %", format="%.1f%%", min_value=0, max_value=100),
                 "Top3Probability": st.column_config.NumberColumn("Top-3 %", format="%.1f%%"),
-                "ExpectedWins": st.column_config.NumberColumn("Exp. Wins", format="%.1f"),
-                "ExpectedPodiums": st.column_config.NumberColumn("Exp. Pods", format="%.1f"),
-                "PrevYearPoints": st.column_config.NumberColumn("2026 Pts", format="%.0f"),
+                "ExpectedWins": st.column_config.NumberColumn("Wins", format="%.1f"),
+                "PrevYearPoints": st.column_config.NumberColumn("'26 Pts", format="%.0f"),
                 "YoYDelta": st.column_config.NumberColumn("YoY", format="%+.1f"),
             },
         )
@@ -378,25 +481,25 @@ if page == "2027 Forecast":
         c_second = cons_2027.iloc[1]
         c_gap = c_lead["ExpectedPoints"] - c_second["ExpectedPoints"]
 
-        h_left, h_right = st.columns([1.35, 1.0], gap="medium")
+        h_left, h_right = st.columns([1.15, 1.05], gap="medium")
         with h_left:
             st.markdown(
                 render_champion_feature(
                     kicker="PROJECTED 2027 CONSTRUCTORS' CHAMPION",
                     entity_name=c_lead["Team"],
-                    team_name="2027 WCC FAVORITE",
+                    team_name="WCC FAVORITE",
                     swatch_hex=TEAM_COLORS.get(c_lead["Team"], "#3671C6"),
                     expected_pts=c_lead["ExpectedPoints"],
                     p10=c_lead["PointsP10"],
                     p90=c_lead["PointsP90"],
                     win_prob=c_lead["WinProbability"],
-                    secondary_label="Gap to P2",
-                    secondary_value=f"+{c_gap:.1f} pts",
-                    secondary_sub=f"vs. {c_second['Team']} ({c_second['WinProbability']:.1f}%)",
+                    secondary_label="Margin to P2",
+                    secondary_value=f"+{c_gap:.1f}",
+                    secondary_sub=f"pts vs {c_second['Team']}",
                     note=(
                         f"{c_lead['Team']} and {c_second['Team']} are separated by just {c_gap:.1f} expected points "
                         f"over 24 Grands Prix and 10 Sprints — effectively a coin flip, with McLaren (22.6%) and "
-                        f"Ferrari (11.3%) within striking range if winter development shifts the pecking order."
+                        f"Ferrari (11.3%) ready to capitalize on winter upgrades."
                     ),
                 ),
                 unsafe_allow_html=True,
@@ -406,7 +509,7 @@ if page == "2027 Forecast":
                 {
                     "swatch": TEAM_COLORS.get(r["Team"], "#6E7582"),
                     "name": r["Team"],
-                    "sub": f"Exp. Wins: {r['ExpectedWins']:.1f} · P10–P90: {r['PointsP10']:.0f}–{r['PointsP90']:.0f}",
+                    "sub": f"{r['ExpectedWins']:.1f} wins · [{r['PointsP10']:.0f}–{r['PointsP90']:.0f}]",
                     "col3": f"{r['ExpectedPoints']:.1f}",
                     "col4": f"{r['WinProbability']:.1f}%",
                     "col4_cls": "pos" if i == 0 else "",
@@ -419,11 +522,12 @@ if page == "2027 Forecast":
             )
 
         st.markdown(
-            render_section_head("2027 Constructors' Points Projection", "ALL 11 TEAMS · P10–P90 RANGE"),
+            render_section_head("2027 Constructors' Points Projection", "ALL 11 TEAMS · LABELS CLEAR OF P90 WHISKER"),
             unsafe_allow_html=True,
         )
         c_plot = cons_2027.iloc[::-1].copy()
-        fig_c = go.Figure(
+        fig_c = go.Figure()
+        fig_c.add_trace(
             go.Bar(
                 y=c_plot["Team"],
                 x=c_plot["ExpectedPoints"],
@@ -437,32 +541,43 @@ if page == "2027 Forecast":
                     symmetric=False,
                     array=(c_plot["PointsP90"] - c_plot["ExpectedPoints"]).clip(lower=0),
                     arrayminus=(c_plot["ExpectedPoints"] - c_plot["PointsP10"]).clip(lower=0),
-                    color="rgba(243,244,246,0.58)",
+                    color="rgba(243,244,246,0.62)",
                     thickness=1.4,
-                    width=3,
+                    width=3.5,
                 ),
-                text=[f"{p:.0f} pts · {w:.1f}%" for p, w in zip(c_plot["ExpectedPoints"], c_plot["WinProbability"])],
-                textposition="outside",
-                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
+                showlegend=False,
             )
         )
-        fig_c.update_layout(height=460, showlegend=False)
+        fig_c.add_trace(
+            go.Scatter(
+                x=c_plot["PointsP90"] + 16,
+                y=c_plot["Team"],
+                mode="text",
+                text=[f"{p:.0f} pts · {w:.1f}%" for p, w in zip(c_plot["ExpectedPoints"], c_plot["WinProbability"])],
+                textposition="middle right",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        fig_c.update_layout(height=440, showlegend=False)
         style_figure(fig_c, x_title="Expected Constructor Points")
-        fig_c.update_xaxes(range=[0, cons_2027["PointsP90"].max() * 1.24])
+        fig_c.update_xaxes(range=[0, cons_2027["PointsP90"].max() * 1.30])
         st.plotly_chart(fig_c, width="stretch")
 
+        c_tbl = cons_2027.copy().round({"ExpectedPoints": 1, "PointsP10": 0, "PointsP50": 0, "PointsP90": 0, "WinProbability": 1, "ExpectedWins": 1})
         st.dataframe(
-            cons_2027,
+            c_tbl,
             width="stretch",
             hide_index=True,
             column_config={
                 "PredictedPosition": st.column_config.NumberColumn("Pos", format="%02d", width="small"),
-                "ExpectedPoints": st.column_config.NumberColumn("Exp. Pts", format="%.1f"),
+                "ExpectedPoints": st.column_config.NumberColumn("Exp Pts", format="%.1f"),
                 "PointsP10": st.column_config.NumberColumn("P10", format="%.0f"),
                 "PointsP50": st.column_config.NumberColumn("Median", format="%.0f"),
                 "PointsP90": st.column_config.NumberColumn("P90", format="%.0f"),
                 "WinProbability": st.column_config.ProgressColumn("WCC %", format="%.1f%%", min_value=0, max_value=100),
-                "ExpectedWins": st.column_config.NumberColumn("Exp. Wins", format="%.1f"),
+                "ExpectedWins": st.column_config.NumberColumn("Wins", format="%.1f"),
             },
         )
 
@@ -500,32 +615,44 @@ elif page == "2026 Backtest":
         cp_mae = mean_absolute_error(valid_cp["Actual2026Points"], valid_cp["ExpectedPoints"])
         cp_rho = spearmanr(valid_cp["Actual2026Points"], valid_cp["ExpectedPoints"]).statistic
         pred_champ = cp_df.iloc[0]["Driver"]
-        ant_row = cp_df[cp_df["Driver"] == "Kimi Antonelli"]
-        ant_prob = float(ant_row["WinProbability"].iloc[0]) if not ant_row.empty else 0.0
 
+        # Pull exact R0 & R5 Antonelli values dynamically (never drifts from CSV!)
+        ant_all = backtest_2026[backtest_2026["Driver"] == "Kimi Antonelli"].set_index("CheckpointRound")["WinProbability"]
+        ant_prob = float(ant_all.get(selected_cp, 0.0))
+        ant_r0 = float(ant_all.get(0, 0.0))
+        ant_r5 = float(ant_all.get(5, ant_prob))
+
+        r0_df = backtest_2026[backtest_2026["CheckpointRound"] == 0].dropna(subset=["Actual2026Points"])
+        r0_mae = mean_absolute_error(r0_df["Actual2026Points"], r0_df["ExpectedPoints"])
+
+        short_champ = (
+            f"{pred_champ.split()[0][0]}. {pred_champ.split()[-1]}"
+            if len(pred_champ) > 12 and " " in pred_champ
+            else pred_champ
+        )
         st.markdown(
             render_kpi_ledger(
                 [
                     {
-                        "label": f"Projected Champion (R{selected_cp})",
-                        "value": pred_champ,
-                        "note": "Actual 2026: Kimi Antonelli (442 pts)",
+                        "label": f"Proj. Champ (R{selected_cp})",
+                        "value": short_champ,
+                        "note": "Actual: K. Antonelli (442)",
                         "cls": "positive" if pred_champ == "Kimi Antonelli" else "",
                     },
                     {
-                        "label": "Antonelli Title Odds",
+                        "label": "Antonelli Odds",
                         "value": f"{ant_prob:.1f}%",
-                        "note": "0.6% at R0 → 45.8% by R5",
+                        "note": f"{ant_r0:.1f}% R0 → {ant_r5:.1f}% R5",
                     },
                     {
-                        "label": "Full-Season Points MAE",
+                        "label": "Season MAE",
                         "value": f"{cp_mae:.1f} pts",
-                        "note": "vs. 77.1 pts pre-season (R0)",
+                        "note": f"vs. {r0_mae:.1f} pts at R0",
                     },
                     {
-                        "label": "Standings Spearman Rho",
+                        "label": "Spearman Rho",
                         "value": f"{cp_rho:.3f}",
-                        "note": "Rank-order correlation vs. final table",
+                        "note": "Rank correlation vs. final",
                     },
                 ]
             ),
@@ -535,7 +662,7 @@ elif page == "2026 Backtest":
         st.markdown(
             render_section_head(
                 "2026 Title Win Probability Evolution",
-                "TOP 6 FINAL FINISHERS · VERTICAL RULE = SELECTED CHECKPOINT",
+                "TOP 6 FINAL FINISHERS · RED DOTTED LINE = SELECTED CHECKPOINT",
             ),
             unsafe_allow_html=True,
         )
@@ -560,7 +687,7 @@ elif page == "2026 Backtest":
                     x=ddf["CheckpointRound"],
                     y=ddf["WinProbability"],
                     mode="lines+markers",
-                    name=f"{drv} ({team})",
+                    name=f"{drv} ({SHORT_TEAM.get(team, team)})",
                     line=dict(
                         color=TEAM_COLORS.get(team, "#9EA4B0"),
                         width=3.0 if is_champ else 1.8,
@@ -579,7 +706,7 @@ elif page == "2026 Backtest":
             annotation_position="top right",
         )
         fig_traj.update_layout(
-            height=400,
+            height=390,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0, font=dict(size=11)),
         )
         style_figure(fig_traj, x_title="Completed 2026 Rounds", y_title="Title Win Probability (%)")
@@ -589,25 +716,30 @@ elif page == "2026 Backtest":
         st.markdown(
             render_section_head(
                 f"Actual Final Points vs. Forecast at Checkpoint R{selected_cp}",
-                "TOP 12 ACTUAL FINISHERS · WHISKERS = P10–P90 FORECAST BAND",
+                "TOP 12 ACTUAL FINISHERS · WHISKERS = P10–P90 BAND",
             ),
             unsafe_allow_html=True,
         )
         comp_df = valid_cp.sort_values("Actual2026Points", ascending=False).head(12)
+        drv_codes = [d.split()[-1][:3].upper() for d in comp_df["Driver"]]
         fig_comp = go.Figure()
         fig_comp.add_trace(
             go.Bar(
                 name="Actual 2026 Final",
-                x=comp_df["Driver"],
+                x=drv_codes,
                 y=comp_df["Actual2026Points"],
+                customdata=comp_df["Driver"],
+                hovertemplate="<b>%{customdata}</b><br>Actual 2026: %{y:.0f} pts<extra></extra>",
                 marker=dict(color="#E5E7EB"),
             )
         )
         fig_comp.add_trace(
             go.Bar(
                 name=f"Forecast at R{selected_cp}",
-                x=comp_df["Driver"],
+                x=drv_codes,
                 y=comp_df["ExpectedPoints"],
+                customdata=comp_df["Driver"],
+                hovertemplate="<b>%{customdata}</b><br>Forecast R" + str(selected_cp) + ": %{y:.1f} pts<extra></extra>",
                 marker=dict(color="#F59E0B"),
                 error_y=dict(
                     type="data",
@@ -621,10 +753,10 @@ elif page == "2026 Backtest":
         )
         fig_comp.update_layout(
             barmode="group",
-            height=390,
+            height=370,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
         )
-        style_figure(fig_comp, x_title="Driver", y_title="Championship Points")
+        style_figure(fig_comp, x_title="Driver (FIA Code)", y_title="Championship Points")
         st.plotly_chart(fig_comp, width="stretch")
 
         st.markdown(
@@ -642,17 +774,30 @@ elif page == "2026 Backtest":
                 "WinProbability",
             ]
         ].copy()
-        show_cp["Error"] = show_cp["ExpectedPoints"] - show_cp["Actual2026Points"]
+        show_cp["ExpectedPoints"] = show_cp["ExpectedPoints"].round(1)
+        show_cp["WinProbability"] = show_cp["WinProbability"].round(1)
+        show_cp["Error"] = (show_cp["ExpectedPoints"] - show_cp["Actual2026Points"]).round(1)
         st.dataframe(
-            show_cp,
+            show_cp[
+                [
+                    "PredictedPosition",
+                    "Actual2026Position",
+                    "Driver",
+                    "Team",
+                    "ExpectedPoints",
+                    "Actual2026Points",
+                    "Error",
+                    "WinProbability",
+                ]
+            ],
             width="stretch",
             hide_index=True,
             column_config={
-                "PredictedPosition": st.column_config.NumberColumn("Pred Pos", format="%02d", width="small"),
-                "Actual2026Position": st.column_config.NumberColumn("Actual Pos", format="%02d", width="small"),
-                "ExpectedPoints": st.column_config.NumberColumn("Forecast Pts", format="%.1f"),
-                "Actual2026Points": st.column_config.NumberColumn("Actual Pts", format="%.0f"),
-                "Error": st.column_config.NumberColumn("Error (Pred−Act)", format="%+.1f"),
+                "PredictedPosition": st.column_config.NumberColumn("Pred", format="%02d", width="small"),
+                "Actual2026Position": st.column_config.NumberColumn("Act", format="%02d", width="small"),
+                "ExpectedPoints": st.column_config.NumberColumn("Forecast", format="%.1f"),
+                "Actual2026Points": st.column_config.NumberColumn("Actual", format="%.0f"),
+                "Error": st.column_config.NumberColumn("Error", format="%+.1f"),
                 "WinProbability": st.column_config.ProgressColumn("Title %", format="%.1f%%", min_value=0, max_value=100),
             },
         )
@@ -679,19 +824,22 @@ elif page == "Driver vs. Car":
         unsafe_allow_html=True,
     )
 
+    drv_plot = drv_ratings.copy()
+    drv_plot["LabelPos"] = _compute_scatter_label_positions(drv_plot)
+
     fig_quad = go.Figure()
-    for team, grp in drv_ratings.groupby("Team"):
+    for team, grp in drv_plot.groupby("Team"):
         fig_quad.add_trace(
             go.Scatter(
                 x=grp["TeamPace"],
                 y=grp["DriverSkill"],
                 mode="markers+text",
-                name=team,
+                name=SHORT_TEAM.get(team, team),
                 text=[d.split()[-1] for d in grp["Driver"]],
-                textposition="top center",
+                textposition=grp["LabelPos"].tolist(),
                 textfont=dict(family="IBM Plex Mono, monospace", size=10, color=INK_PRIMARY),
                 marker=dict(
-                    size=11,
+                    size=10,
                     color=TEAM_COLORS.get(team, "#9EA4B0"),
                     line=dict(color="#0B0C0E", width=1.4),
                 ),
@@ -712,16 +860,14 @@ elif page == "Driver vs. Car":
     fig_quad.add_hline(y=0, line_dash="dot", line_color=ZERO_LINE)
     fig_quad.add_vline(x=0, line_dash="dot", line_color=ZERO_LINE)
 
-    # Subtle quadrant labels (high data-ink ratio, low visual noise)
-    x_min, x_max = drv_ratings["TeamPace"].min() - 0.15, drv_ratings["TeamPace"].max() + 0.18
-    y_min, y_max = drv_ratings["DriverSkill"].min() - 0.12, drv_ratings["DriverSkill"].max() + 0.16
-    quad_labels = [
+    x_min, x_max = drv_plot["TeamPace"].min() - 0.20, drv_plot["TeamPace"].max() + 0.24
+    y_min, y_max = drv_plot["DriverSkill"].min() - 0.14, drv_plot["DriverSkill"].max() + 0.16
+    for qx, qy, qtxt, qalign in [
         (x_max - 0.04, y_max - 0.04, "FAST CAR · ELITE DRIVER", "right"),
         (x_min + 0.04, y_max - 0.04, "OUTPERFORMING CAR", "left"),
         (x_max - 0.04, y_min + 0.04, "FAST CAR · DEVELOPING", "right"),
         (x_min + 0.04, y_min + 0.04, "REBUILDING", "left"),
-    ]
-    for qx, qy, qtxt, qalign in quad_labels:
+    ]:
         fig_quad.add_annotation(
             x=qx,
             y=qy,
@@ -732,65 +878,61 @@ elif page == "Driver vs. Car":
         )
 
     fig_quad.update_layout(
-        height=500,
+        height=520,
         legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="left", x=0.0, font=dict(size=10.5)),
     )
     style_figure(
         fig_quad,
-        x_title="Constructor Car Pace Rating (z-score, higher = faster car)",
-        y_title="Teammate-Adjusted Driver Skill (higher = stronger)",
+        x_title="Constructor Car Pace Rating (z-score)",
+        y_title="Driver Skill Rating (teammate-adjusted)",
     )
     fig_quad.update_xaxes(range=[x_min, x_max])
     fig_quad.update_yaxes(range=[y_min, y_max])
     st.plotly_chart(fig_quad, width="stretch")
 
-    c_left, c_right = st.columns([1.1, 1.0], gap="medium")
-    with c_left:
-        st.markdown(
-            render_section_head("Constructor Race vs. Qualifying Pace", "DRIVER-ADJUSTED CAR SPEED"),
-            unsafe_allow_html=True,
-        )
-        cr_plot = cons_ratings.iloc[::-1].copy()
-        fig_tp = go.Figure()
-        fig_tp.add_trace(
-            go.Bar(name="Race Pace", y=cr_plot["Team"], x=cr_plot["TeamRacePace"], orientation="h", marker=dict(color="#E5E7EB"))
-        )
-        fig_tp.add_trace(
-            go.Bar(name="Qualifying Pace", y=cr_plot["Team"], x=cr_plot["TeamQualiPace"], orientation="h", marker=dict(color="#6B7280"))
-        )
-        fig_tp.update_layout(
-            barmode="group",
-            height=410,
-            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1.0, font=dict(size=11)),
-        )
-        style_figure(fig_tp, x_title="Standardized Car Pace Score (z)")
-        st.plotly_chart(fig_tp, width="stretch")
+    st.markdown(
+        render_section_head("Constructor Race vs. Qualifying Pace", "DRIVER-ADJUSTED CAR SPEED (Z-SCORE)"),
+        unsafe_allow_html=True,
+    )
+    cr_plot = cons_ratings.iloc[::-1].copy()
+    fig_tp = go.Figure()
+    fig_tp.add_trace(
+        go.Bar(name="Race Pace", y=cr_plot["Team"], x=cr_plot["TeamRacePace"], orientation="h", marker=dict(color="#E5E7EB"))
+    )
+    fig_tp.add_trace(
+        go.Bar(name="Qualifying Pace", y=cr_plot["Team"], x=cr_plot["TeamQualiPace"], orientation="h", marker=dict(color="#6B7280"))
+    )
+    fig_tp.update_layout(
+        barmode="group",
+        height=390,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+    )
+    style_figure(fig_tp, x_title="Car Pace Score (z)")
+    st.plotly_chart(fig_tp, width="stretch")
 
-    with c_right:
-        st.markdown(
-            render_section_head("Constructor Telemetry & Reliability", "END-OF-2026 CARRYOVER"),
-            unsafe_allow_html=True,
-        )
-        cr_disp = cons_ratings.copy()
-        cr_disp["TeamDNFRate"] = cr_disp["TeamDNFRate"] * 100.0
-        st.dataframe(
-            cr_disp,
-            width="stretch",
-            hide_index=True,
-            height=410,
-            column_config={
-                "Team": st.column_config.TextColumn("Constructor"),
-                "TeamRacePace": st.column_config.NumberColumn("Race Pace", format="%+.2f"),
-                "TeamQualiPace": st.column_config.NumberColumn("Quali Pace", format="%+.2f"),
-                "TeamPaceTrend": st.column_config.NumberColumn("Trend", format="%+.2f"),
-                "RecentPtsPerCar": st.column_config.NumberColumn("Pts / Car", format="%.1f"),
-                "TeamDNFRate": st.column_config.ProgressColumn("DNF Rate", format="%.1f%%", min_value=0, max_value=50),
-            },
-        )
+    st.markdown(
+        render_section_head("Constructor Telemetry & Reliability", "END-OF-2026 CARRYOVER"),
+        unsafe_allow_html=True,
+    )
+    cr_disp = cons_ratings.copy()
+    cr_disp["TeamDNFRate"] = (cr_disp["TeamDNFRate"] * 100.0).round(1)
+    st.dataframe(
+        cr_disp,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Team": st.column_config.TextColumn("Constructor"),
+            "TeamRacePace": st.column_config.NumberColumn("Race Pace", format="%+.2f"),
+            "TeamQualiPace": st.column_config.NumberColumn("Quali Pace", format="%+.2f"),
+            "TeamPaceTrend": st.column_config.NumberColumn("Trend", format="%+.2f"),
+            "RecentPtsPerCar": st.column_config.NumberColumn("Pts / Car", format="%.1f"),
+            "TeamDNFRate": st.column_config.ProgressColumn("DNF Rate", format="%.1f%%", min_value=0, max_value=50),
+        },
+    )
 
     with st.expander("View Full 22-Driver Rating Ledger"):
         dr_disp = drv_ratings.copy()
-        dr_disp["DriverDNFRate"] = dr_disp["DriverDNFRate"] * 100.0
+        dr_disp["DriverDNFRate"] = (dr_disp["DriverDNFRate"] * 100.0).round(1)
         st.dataframe(
             dr_disp,
             width="stretch",
@@ -829,31 +971,30 @@ elif page == "What-If Lab":
         st.session_state.setdefault(f"wi_{t}", 0.0)
     st.session_state.setdefault("wi_unc", 0.27)
 
-    # Preset scenario buttons for one-click exploration
     p1, p2, p3, p4 = st.columns(4)
-    if p1.button("Reset Baseline", width="stretch"):
+    if p1.button("Reset", width="stretch"):
         for t in top_teams:
             st.session_state[f"wi_{t}"] = 0.0
         st.session_state["wi_unc"] = 0.27
-    if p2.button("Ferrari +0.45 Upgrade", width="stretch"):
+    if p2.button("Ferrari +0.45", width="stretch"):
         for t in top_teams:
             st.session_state[f"wi_{t}"] = 0.45 if t == "Ferrari" else 0.0
         st.session_state["wi_unc"] = 0.27
-    if p3.button("McLaren +0.40 Surge", width="stretch"):
+    if p3.button("McLaren +0.40", width="stretch"):
         for t in top_teams:
             st.session_state[f"wi_{t}"] = 0.40 if t == "McLaren" else 0.0
         st.session_state["wi_unc"] = 0.27
-    if p4.button("High Reg Volatility", width="stretch"):
+    if p4.button("High Volatility", width="stretch"):
         for t in top_teams:
             st.session_state[f"wi_{t}"] = 0.0
         st.session_state["wi_unc"] = 0.54
 
-    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
 
-    ctrl_col, res_col = st.columns([1.0, 1.55], gap="large")
+    ctrl_col, res_col = st.columns([0.9, 1.55], gap="large")
 
     with ctrl_col:
-        st.markdown('<div class="panel-label">Constructor Pace Adjustments (z-score)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-label">Constructor Pace Shift (z-score)</div>', unsafe_allow_html=True)
         adjustments: dict[str, float] = {}
         for team in top_teams:
             adjustments[team] = st.slider(
@@ -864,7 +1005,7 @@ elif page == "What-If Lab":
                 key=f"wi_{team}",
             )
 
-        st.markdown('<div class="panel-label" style="margin-top:14px;">Simulation Controls</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-label" style="margin-top:12px;">Simulation Controls</div>', unsafe_allow_html=True)
         car_unc = st.slider(
             "Season Car Volatility",
             min_value=0.10,
@@ -872,20 +1013,19 @@ elif page == "What-If Lab":
             step=0.03,
             key="wi_unc",
         )
-        n_sims_live = st.segmented_control(
+        sim_label = st.segmented_control(
             "Monte Carlo Runs",
-            options=[2000, 5000, 10000],
-            default=5000,
+            options=["2k", "5k", "10k"],
+            default="5k",
         )
-        if n_sims_live is None:
-            n_sims_live = 5000
+        n_sims_live = {"2k": 2000, "5k": 5000, "10k": 10000}.get(sim_label or "5k", 5000)
 
-    sim_drv, sim_cons = predict_2027_championship(
+    sim_drv, _ = predict_2027_championship(
         model=model,
         base_state=state_2027,
         prev_year_points=prev_pts,
         team_pace_adjustments=adjustments,
-        n_sims=int(n_sims_live),
+        n_sims=n_sims_live,
         car_season_std=float(car_unc),
         seed=2027,
     )
@@ -904,7 +1044,7 @@ elif page == "What-If Lab":
         st.markdown(
             render_section_head(
                 "Live Simulated Standings (Top 8)",
-                f"{int(n_sims_live):,} RUNS · DELTA VS. BASELINE TITLE %",
+                f"{n_sims_live:,} RUNS · DELTA VS. BASELINE",
             ),
             unsafe_allow_html=True,
         )
@@ -918,7 +1058,7 @@ elif page == "What-If Lab":
                 {
                     "swatch": TEAM_COLORS.get(r["Team"], "#6E7582"),
                     "name": r["Driver"],
-                    "sub": f"{r['Team']} · {r['WinProbability']:.1f}% title ({d_pts:+.0f} pts)",
+                    "sub": f"{SHORT_TEAM.get(r['Team'], r['Team'])} · {r['WinProbability']:.1f}% ({d_pts:+.0f} pts)",
                     "col3": f"{r['ExpectedPoints']:.1f}",
                     "col4": f"{sign_p}{d_prob:.1f}%",
                     "col4_cls": cls,
@@ -958,11 +1098,11 @@ elif page == "What-If Lab":
         )
         fig_sim.update_layout(
             barmode="group",
-            height=340,
+            height=330,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
         )
         style_figure(fig_sim, x_title="Title Win Probability (%)")
-        fig_sim.update_xaxes(range=[0, max(sim_plot[["BaselineWinProb", "WinProbability"]].max().max() * 1.22, 45)])
+        fig_sim.update_xaxes(range=[0, max(sim_plot[["BaselineWinProb", "WinProbability"]].max().max() * 1.24, 48)])
         st.plotly_chart(fig_sim, width="stretch")
 
 
@@ -985,12 +1125,12 @@ elif page == "Validation":
                 {
                     "label": "Race Finish MAE",
                     "value": f"{metrics['race_pos_mae']:.2f} pos",
-                    "note": f"Race Spearman rho: {metrics['race_spearman']:.3f}",
+                    "note": f"Race Spearman: {metrics['race_spearman']:.3f}",
                 },
                 {
-                    "label": "Round-5 Champ MAE",
+                    "label": "Round-5 MAE",
                     "value": f"{metrics['round5_champ_mae']:.1f} pts",
-                    "note": f"vs. {metrics['preseason_champ_mae']:.1f} pts at Pre-Season R0",
+                    "note": f"vs. {metrics['preseason_champ_mae']:.1f} pts at R0",
                     "cls": "positive",
                 },
                 {
@@ -1000,87 +1140,110 @@ elif page == "Validation":
                     "cls": "positive",
                 },
                 {
-                    "label": "Champion Hit Rate (R5)",
+                    "label": "Champion Hit (R5)",
                     "value": f"{metrics['champ_hit_rate_r5'] * 100:.0f}% (4/6)",
-                    "note": "Missed only 2021 tie & 2025 2-pt duel",
+                    "note": "Missed only '21 tie & '25 2-pt duel",
                 },
             ]
         ),
         unsafe_allow_html=True,
     )
 
-    col_wf, col_fi = st.columns(2, gap="medium")
-    with col_wf:
-        st.markdown(
-            render_section_head("Pre-Season vs. Round-5 MAE", "2022 & 2026 = MAJOR REG RESETS"),
-            unsafe_allow_html=True,
+    # Full-width stacked charts so bars, labels, and years always breathe cleanly
+    st.markdown(
+        render_section_head(
+            "Pre-Season (R0) vs. Dynamic Round-5 Championship MAE",
+            "LOWER IS BETTER · 2022 & 2026 WERE MAJOR REGULATION RESETS",
+        ),
+        unsafe_allow_html=True,
+    )
+    year_labels = [
+        f"{int(r['Year'])} (Reset)" if r["IsRegReset"] else str(int(r["Year"]))
+        for _, r in wf_val.iterrows()
+    ]
+    fig_wf = go.Figure()
+    fig_wf.add_trace(
+        go.Bar(
+            name="Pre-Season (R0)",
+            x=year_labels,
+            y=wf_val["PreseasonChampMAE"],
+            marker=dict(color="#6B7280"),
+            text=[f"{v:.1f}" for v in wf_val["PreseasonChampMAE"]],
+            textposition="outside",
+            textfont=dict(family="IBM Plex Mono, monospace", size=11, color=INK_SECONDARY),
         )
-        fig_wf = go.Figure()
-        fig_wf.add_trace(
-            go.Bar(
-                name="Pre-Season (R0)",
-                x=wf_val["Year"].astype(str),
-                y=wf_val["PreseasonChampMAE"],
-                marker=dict(color="#6B7280"),
-                text=[f"{v:.0f}" for v in wf_val["PreseasonChampMAE"]],
-                textposition="outside",
-                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
-            )
+    )
+    fig_wf.add_trace(
+        go.Bar(
+            name="After Round 5",
+            x=year_labels,
+            y=wf_val["Round5ChampMAE"],
+            marker=dict(color="#34D399"),
+            text=[f"{v:.1f}" for v in wf_val["Round5ChampMAE"]],
+            textposition="outside",
+            textfont=dict(family="IBM Plex Mono, monospace", size=11, color=INK_PRIMARY),
         )
-        fig_wf.add_trace(
-            go.Bar(
-                name="After Round 5",
-                x=wf_val["Year"].astype(str),
-                y=wf_val["Round5ChampMAE"],
-                marker=dict(color="#34D399"),
-                text=[f"{v:.0f}" for v in wf_val["Round5ChampMAE"]],
-                textposition="outside",
-                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_PRIMARY),
-            )
-        )
-        fig_wf.update_layout(
-            barmode="group",
-            height=390,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
-        )
-        style_figure(fig_wf, x_title="Holdout Season", y_title="Championship Points MAE")
-        fig_wf.update_yaxes(range=[0, wf_val["PreseasonChampMAE"].max() * 1.18])
-        st.plotly_chart(fig_wf, width="stretch")
+    )
+    fig_wf.update_layout(
+        barmode="group",
+        height=350,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+    )
+    style_figure(fig_wf, x_title="Holdout Season", y_title="Championship MAE (pts)")
+    fig_wf.update_yaxes(range=[0, wf_val["PreseasonChampMAE"].max() * 1.18])
+    st.plotly_chart(fig_wf, width="stretch")
 
-    with col_fi:
-        st.markdown(
-            render_section_head("Permutation Feature Importance", "2026 HOLDOUT R2 DROP WHEN SHUFFLED"),
-            unsafe_allow_html=True,
+    st.markdown(
+        render_section_head(
+            "Leak-Free Permutation Feature Importance",
+            "2026 TEMPORAL HOLDOUT R2 DROP WHEN FEATURE IS SHUFFLED (±1 STD)",
+        ),
+        unsafe_allow_html=True,
+    )
+    fi_plot = feat_imp.head(10).iloc[::-1].copy()
+    fi_plot["label"] = fi_plot["feature"].map(lambda f: FEATURE_LABELS.get(f, f))
+
+    fig_fi = go.Figure()
+    fig_fi.add_trace(
+        go.Bar(
+            y=fi_plot["label"],
+            x=fi_plot["importance_mean"],
+            orientation="h",
+            marker=dict(color="#E5E7EB"),
+            error_x=dict(type="data", array=fi_plot["importance_std"], color=INK_MUTED, thickness=1.4),
+            showlegend=False,
         )
-        fi_plot = feat_imp.head(10).iloc[::-1]
-        fig_fi = go.Figure(
-            go.Bar(
-                y=fi_plot["feature"],
-                x=fi_plot["importance_mean"],
-                orientation="h",
-                marker=dict(color="#E5E7EB"),
-                error_x=dict(type="data", array=fi_plot["importance_std"], color=INK_MUTED, thickness=1.3),
-                text=[f"{v:.3f}" for v in fi_plot["importance_mean"]],
-                textposition="outside",
-                textfont=dict(family="IBM Plex Mono, monospace", size=10, color=INK_SECONDARY),
-            )
+    )
+    fig_fi.add_trace(
+        go.Scatter(
+            x=fi_plot["importance_mean"] + fi_plot["importance_std"] + 0.004,
+            y=fi_plot["label"],
+            mode="text",
+            text=[f"{v:.3f}" for v in fi_plot["importance_mean"]],
+            textposition="middle right",
+            textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_SECONDARY),
+            hoverinfo="skip",
+            showlegend=False,
         )
-        fig_fi.update_layout(height=390, showlegend=False)
-        style_figure(fig_fi, x_title="Mean R2 Decrease")
-        fig_fi.update_xaxes(range=[-0.008, fi_plot["importance_mean"].max() * 1.28])
-        st.plotly_chart(fig_fi, width="stretch")
+    )
+    fig_fi.update_layout(height=360, showlegend=False)
+    style_figure(fig_fi, x_title="Mean Holdout R2 Decrease")
+    fig_fi.update_xaxes(range=[0, (fi_plot["importance_mean"] + fi_plot["importance_std"]).max() * 1.24])
+    st.plotly_chart(fig_fi, width="stretch")
 
     st.markdown(
         render_section_head("Season-by-Season Walk-Forward Ledger", "STRICTLY OUT-OF-TIME METRICS"),
         unsafe_allow_html=True,
     )
+    wf_disp = wf_val.copy()
+    wf_disp["Round5PredChamp"] = wf_disp["Round5PredChamp"].map(lambda n: n.split()[-1])
+    wf_disp["ActualChamp"] = wf_disp["ActualChamp"].map(lambda n: n.split()[-1])
     st.dataframe(
-        wf_val[
+        wf_disp[
             [
                 "Year",
                 "IsRegReset",
                 "RacePosMAE",
-                "RaceSpearman",
                 "PreseasonChampMAE",
                 "Round5ChampMAE",
                 "Round5Spearman",
@@ -1091,15 +1254,14 @@ elif page == "Validation":
         width="stretch",
         hide_index=True,
         column_config={
-            "Year": st.column_config.NumberColumn("Season", format="%d", width="small"),
-            "IsRegReset": st.column_config.CheckboxColumn("Reg Reset"),
-            "RacePosMAE": st.column_config.NumberColumn("Race MAE", format="%.2f"),
-            "RaceSpearman": st.column_config.NumberColumn("Race Rho", format="%.3f"),
-            "PreseasonChampMAE": st.column_config.NumberColumn("R0 MAE", format="%.1f"),
-            "Round5ChampMAE": st.column_config.NumberColumn("R5 MAE", format="%.1f"),
-            "Round5Spearman": st.column_config.NumberColumn("R5 Rho", format="%.3f"),
+            "Year": st.column_config.NumberColumn("Yr", format="%d", width="small"),
+            "IsRegReset": st.column_config.CheckboxColumn("Reset", width="small"),
+            "RacePosMAE": st.column_config.NumberColumn("Pos MAE", format="%.2f", width="small"),
+            "PreseasonChampMAE": st.column_config.NumberColumn("R0 MAE", format="%.1f", width="small"),
+            "Round5ChampMAE": st.column_config.NumberColumn("R5 MAE", format="%.1f", width="small"),
+            "Round5Spearman": st.column_config.NumberColumn("R5 ρ", format="%.3f", width="small"),
             "Round5PredChamp": st.column_config.TextColumn("R5 Pick"),
-            "ActualChamp": st.column_config.TextColumn("Actual Champion"),
+            "ActualChamp": st.column_config.TextColumn("Actual"),
         },
     )
 
