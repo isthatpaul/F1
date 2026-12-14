@@ -644,8 +644,12 @@ def render_champion_feature(
     secondary_value: str,
     secondary_sub: str,
     note: str,
+    fig1_sub: str | None = None,
+    fig2_label: str = "Title Odds",
+    fig2_sub: str = "10k sims",
 ) -> str:
     """Render the asymmetric editorial favorite callout panel (zero left-edge stripes)."""
+    sub1 = fig1_sub if fig1_sub is not None else f"Range {p10:.0f}–{p90:.0f}"
     return (
         f'<div class="champion-panel">'
         f'  <div>'
@@ -658,12 +662,12 @@ def render_champion_feature(
         f'      <div>'
         f'        <div class="fig-label">Expected Pts</div>'
         f'        <div class="fig-val">{expected_pts:.1f}</div>'
-        f'        <div class="fig-sub">Range {p10:.0f}–{p90:.0f}</div>'
+        f'        <div class="fig-sub">{html.escape(sub1)}</div>'
         f'      </div>'
         f'      <div>'
-        f'        <div class="fig-label">Title Odds</div>'
+        f'        <div class="fig-label">{html.escape(fig2_label)}</div>'
         f'        <div class="fig-val accent">{win_prob:.1f}%</div>'
-        f'        <div class="fig-sub">10k sims</div>'
+        f'        <div class="fig-sub">{html.escape(fig2_sub)}</div>'
         f'      </div>'
         f'      <div>'
         f'        <div class="fig-label">{html.escape(secondary_label)}</div>'
