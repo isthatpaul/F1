@@ -1,5 +1,7 @@
 .venv/
 cache/
+data/raw/jolpica_cache/
 __pycache__/
 *.pyc
 *.pkl
+.pytest_cache/
