@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 
@@ -15,6 +16,35 @@ from sklearn.metrics import mean_absolute_error
 PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+
+def _ensure_fresh_internal_modules() -> None:
+    """Reload stale cached `src.*` modules after in-place git pulls on Streamlit Cloud."""
+    stale_checks = [
+        ("src.utils.config", "get_circuit_profile"),
+        ("src.features.ratings", "PER_RACE_POST_QUALI_COLS"),
+        ("src.ui.styles", "render_masthead"),
+    ]
+    needs_reload = any(
+        (mod in sys.modules) and (not hasattr(sys.modules[mod], attr))
+        for mod, attr in stale_checks
+    )
+    if needs_reload:
+        reload_order = [
+            "src.utils.config",
+            "src.features.ratings",
+            "src.models.simulator",
+            "src.models.train_model",
+            "src.models.predict",
+            "src.models.race_predictor",
+            "src.ui.styles",
+        ]
+        for mod_name in reload_order:
+            if mod_name in sys.modules:
+                importlib.reload(sys.modules[mod_name])
+
+
+_ensure_fresh_internal_modules()
 
 from src.models.predict import build_2027_rating_state, predict_2027_championship
 from src.models.race_predictor import (
