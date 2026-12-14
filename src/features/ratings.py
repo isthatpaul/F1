@@ -1,4 +1,5 @@
-"""Chronological, leak-free Dual Rating Engine separating Driver Skill from Constructor Pace.
+"""Chronological, leak-free Dual Rating Engine separating Driver Skill from Constructor Pace,
+enriched with Circuit DNA, Regulation-Era Car Fit, and Race Strategy Execution trackers.
 
 Uses a coupled Bayesian state-space / Teammate-Elo update:
   Performance(driver, team, race) ~= CarPace(team) + beta * DriverSkill(driver)
@@ -15,9 +16,13 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from src.utils.config import REGULATION_RESET_YEARS
+from src.utils.config import (
+    REGULATION_RESET_YEARS,
+    get_circuit_profile,
+    get_regulation_era,
+)
 
-# Feature columns strictly available BEFORE race start (zero target leakage)
+# Core season-simulation features strictly available BEFORE race start (zero target leakage)
 RACE_FEATURE_COLS = [
     "team_quali_pace",
     "team_race_pace",
@@ -40,12 +45,58 @@ RACE_FEATURE_COLS = [
     "round_progress",
 ]
 
+# Extended per-race features available PRE-WEEKEND (before Saturday Qualifying)
+PER_RACE_PRE_WEEKEND_COLS = RACE_FEATURE_COLS + [
+    "circuit_downforce",
+    "circuit_power",
+    "circuit_tyre_deg",
+    "circuit_overtaking_diff",
+    "circuit_typical_stops",
+    "circuit_hist_dnf_rate",
+    "team_era_pace",
+    "team_sunday_conversion",
+    "team_strategy_gain",
+    "driver_sunday_edge",
+    "team_track_fit",
+    "driver_exact_track_affinity",
+    "team_exact_track_affinity",
+    "strategy_x_tyre_deg",
+]
+
+# Post-Qualifying / Race-Day features (Saturday Night -> Sunday Grand Prix, Grid Locked)
+PER_RACE_POST_QUALI_COLS = PER_RACE_PRE_WEEKEND_COLS + [
+    "grid_z",
+    "quali_gap_to_pole",
+    "is_pit_lane_start",
+    "grid_x_overtaking_diff",
+    "pace_over_grid_passable",
+]
+
+# Qualifying-specific feature columns (for predicting Saturday Qualifying Grid)
+QUALI_FEATURE_COLS = [
+    "team_quali_pace",
+    "team_race_pace",
+    "team_era_pace",
+    "team_pace_trend",
+    "driver_quali_skill",
+    "driver_skill",
+    "driver_form_ewma",
+    "driver_experience",
+    "races_with_team",
+    "team_track_fit",
+    "driver_exact_track_affinity",
+    "team_exact_track_affinity",
+    "circuit_downforce",
+    "circuit_power",
+    "combined_pace_prior",
+]
+
 DRIVER_WEIGHT_IN_PACE = 0.35
 
 
 @dataclass
 class RatingState:
-    """Mutable chronological state of constructor and driver ratings."""
+    """Mutable chronological state of constructor, driver, regulation-era, and circuit ratings."""
 
     # Constructor ratings (zero-centered standardized pace; higher = faster)
     team_quali_pace: dict[str, float] = field(default_factory=lambda: defaultdict(float))
@@ -58,6 +109,18 @@ class RatingState:
     team_circuit_pace: dict[tuple[str, str], float] = field(default_factory=lambda: defaultdict(float))
     team_races_in_season: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
+    # Regulation-era scoped car characteristics & strategy execution
+    team_era_pace: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    team_era_df_resid: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    team_era_pwr_resid: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    team_era_deg_resid: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    team_strategy_gain: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    team_exact_track: dict[tuple[str, str], float] = field(default_factory=lambda: defaultdict(float))
+
+    # Circuit historical attrition (Bayesian-smoothed prior = 15% over 20 pseudo-entries)
+    circuit_dnf_num: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 3.0))
+    circuit_dnf_den: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 20.0))
+
     # Driver ratings (zero-centered teammate-adjusted skill; higher = stronger)
     driver_skill: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_quali_skill: dict[str, float] = field(default_factory=lambda: defaultdict(float))
@@ -67,17 +130,20 @@ class RatingState:
     driver_dnf_num: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 2.6))
     driver_dnf_den: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 20.0))
     driver_circuit_skill: dict[tuple[str, str], float] = field(default_factory=lambda: defaultdict(float))
+    driver_exact_track: dict[tuple[str, str], float] = field(default_factory=lambda: defaultdict(float))
     driver_starts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     driver_team_stint: dict[tuple[str, str], int] = field(default_factory=lambda: defaultdict(int))
     driver_last_team: dict[str, str] = field(default_factory=dict)
 
     current_year: int | None = None
+    current_era: str | None = None
 
     def start_new_season(self, year: int) -> None:
         """Apply inter-season mean reversion (stronger during major regulation resets)."""
+        new_era = get_regulation_era(year)
         if self.current_year is not None and year != self.current_year:
             is_reset = year in REGULATION_RESET_YEARS
-            # Car pace retains ~82% across stable regs, only ~35% across a major reg reset
+            era_changed = (self.current_era is not None) and (new_era != self.current_era)
             car_retain = 0.35 if is_reset else 0.82
             trend_retain = 0.15 if is_reset else 0.45
             rel_decay = 0.50 if is_reset else 0.78
@@ -88,12 +154,26 @@ class RatingState:
                 self.team_pace_short[t] *= car_retain
                 self.team_pace_long[t] *= car_retain
                 self.team_recent_pts[t] = car_retain * self.team_recent_pts[t] + (1.0 - car_retain) * 4.5
-                # Softly decay reliability counts toward 13% overall DNF prior
                 self.team_dnf_num[t] = rel_decay * self.team_dnf_num[t] + (1.0 - rel_decay) * 2.6
                 self.team_dnf_den[t] = rel_decay * self.team_dnf_den[t] + (1.0 - rel_decay) * 20.0
+                self.team_strategy_gain[t] *= (0.45 if is_reset else 0.80)
+
+                # Current-regulation car characteristics reset cleanly on era change, persist within era
+                if era_changed:
+                    self.team_era_pace[t] = 0.0
+                    self.team_era_df_resid[t] = 0.0
+                    self.team_era_pwr_resid[t] = 0.0
+                    self.team_era_deg_resid[t] = 0.0
+                else:
+                    self.team_era_pace[t] *= 0.85
+                    self.team_era_df_resid[t] *= 0.78
+                    self.team_era_pwr_resid[t] *= 0.78
+                    self.team_era_deg_resid[t] *= 0.78
 
             for k in list(self.team_circuit_pace.keys()):
                 self.team_circuit_pace[k] *= trend_retain
+            for k in list(self.team_exact_track.keys()):
+                self.team_exact_track[k] *= (0.20 if era_changed else 0.78)
 
             # Driver skill is persistent across seasons (retains ~94%)
             for d in list(self.driver_skill.keys()):
@@ -102,10 +182,13 @@ class RatingState:
                 self.driver_race_skill[d] *= 0.94
                 self.driver_form[d] *= 0.75
                 self.driver_racecraft[d] *= 0.85
+            for k in list(self.driver_exact_track.keys()):
+                self.driver_exact_track[k] *= 0.88
 
             self.team_races_in_season.clear()
 
         self.current_year = year
+        self.current_era = new_era
 
     def snapshot_features(
         self,
@@ -115,6 +198,11 @@ class RatingState:
         year: int,
         round_num: int,
         total_rounds: int = 24,
+        circuit_id: str = "",
+        grid_pos: float | None = None,
+        quali_gap_to_pole: float | None = None,
+        is_pit_lane_start: bool = False,
+        field_size: int = 20,
     ) -> dict[str, float]:
         """Extract strictly pre-race feature dictionary for a (driver, team, circuit) tuple."""
         t_quali = self.team_quali_pace[team]
@@ -125,8 +213,6 @@ class RatingState:
         t_circ = self.team_circuit_pace[(team, circuit_type)]
 
         d_starts = self.driver_starts[driver]
-        # Rookie prior: elite teams recruit top junior champions (e.g., Antonelli, Piastri),
-        # so an unseen rookie receives a gentle seat-informed prior that updates quickly after Race 1.
         if d_starts == 0:
             d_skill = float(np.clip(0.18 * t_race - 0.12, -0.35, 0.20))
             d_q_skill = d_skill
@@ -136,7 +222,6 @@ class RatingState:
             d_skill = self.driver_skill[driver]
             d_q_skill = self.driver_quali_skill[driver]
             d_r_skill = self.driver_race_skill[driver]
-            # If driver just switched to a new constructor, re-anchor form to the new car + driver skill
             if self.driver_last_team.get(driver) != team:
                 d_form = t_race + DRIVER_WEIGHT_IN_PACE * d_skill
             else:
@@ -148,9 +233,48 @@ class RatingState:
         d_circ = self.driver_circuit_skill[(driver, circuit_type)]
         stint_races = self.driver_team_stint[(driver, team)]
 
-        # Combined car + driver pace prior
         car_composite = 0.55 * t_race + 0.45 * t_quali
         combined_prior = car_composite + DRIVER_WEIGHT_IN_PACE * d_skill
+
+        # Circuit engineering DNA & regulation-era car fit
+        cprof = get_circuit_profile(circuit_id)
+        c_df = float(cprof["downforce"])
+        c_pwr = float(cprof["power"])
+        c_deg = float(cprof["tyre_deg"])
+        c_ovt = float(cprof["overtaking_diff"])
+        c_stops = float(cprof["typical_stops"])
+        cid_key = str(circuit_id or "").lower().strip()
+        c_hist_dnf = self.circuit_dnf_num[cid_key] / max(self.circuit_dnf_den[cid_key], 1.0)
+
+        t_era_pace = self.team_era_pace[team]
+        t_sunday_conv = t_race - t_quali
+        t_strat_gain = self.team_strategy_gain[team]
+        d_sunday_edge = d_r_skill - d_q_skill
+        t_track_fit = (
+            self.team_era_df_resid[team] * (c_df - 0.5)
+            + self.team_era_pwr_resid[team] * (c_pwr - 0.5)
+            + self.team_era_deg_resid[team] * (c_deg - 0.5)
+        )
+        d_exact_track = self.driver_exact_track[(driver, cid_key)]
+        t_exact_track = self.team_exact_track[(team, cid_key)]
+        strat_x_deg = (t_sunday_conv + 0.5 * d_sunday_edge) * c_deg
+
+        # Optional post-qualifying grid physics features
+        fsize = max(int(field_size), 18)
+        if grid_pos is not None and pd.notna(grid_pos):
+            grid_z = float(((fsize + 1) / 2.0 - float(grid_pos)) / (fsize / 3.2))
+            if quali_gap_to_pole is not None and pd.notna(quali_gap_to_pole):
+                q_gap = float(np.clip(quali_gap_to_pole, 0.0, 6.0))
+            else:
+                # Calibrated fallback gap (~0.11% per grid spot behind pole)
+                q_gap = float(np.clip((float(grid_pos) - 1.0) * 0.11, 0.0, 4.5))
+            grid_x_ovt = grid_z * c_ovt
+            pace_over_grid = (combined_prior - grid_z) * (1.0 - 0.75 * c_ovt)
+        else:
+            grid_z = 0.0
+            q_gap = 1.1
+            grid_x_ovt = 0.0
+            pace_over_grid = 0.0
 
         return {
             "team_quali_pace": float(t_quali),
@@ -172,20 +296,42 @@ class RatingState:
             "combined_pace_prior": float(combined_prior),
             "is_reg_reset_year": 1.0 if year in REGULATION_RESET_YEARS else 0.0,
             "round_progress": float(round_num) / max(float(total_rounds), 1.0),
+            # Per-race circuit DNA, era car fit, and strategy features
+            "circuit_downforce": c_df,
+            "circuit_power": c_pwr,
+            "circuit_tyre_deg": c_deg,
+            "circuit_overtaking_diff": c_ovt,
+            "circuit_typical_stops": c_stops,
+            "circuit_hist_dnf_rate": float(c_hist_dnf),
+            "team_era_pace": float(t_era_pace),
+            "team_sunday_conversion": float(t_sunday_conv),
+            "team_strategy_gain": float(t_strat_gain),
+            "driver_sunday_edge": float(d_sunday_edge),
+            "team_track_fit": float(t_track_fit),
+            "driver_exact_track_affinity": float(d_exact_track),
+            "team_exact_track_affinity": float(t_exact_track),
+            "strategy_x_tyre_deg": float(strat_x_deg),
+            # Post-qualifying features
+            "grid_z": float(grid_z),
+            "quali_gap_to_pole": float(q_gap),
+            "is_pit_lane_start": 1.0 if is_pit_lane_start else 0.0,
+            "grid_x_overtaking_diff": float(grid_x_ovt),
+            "pace_over_grid_passable": float(pace_over_grid),
         }
 
     def update_after_race(self, race_df: pd.DataFrame) -> None:
-        """Update constructor and driver ratings using observed results from ONE completed race."""
+        """Update constructor, driver, era-fit, and circuit ratings after ONE completed race."""
         if race_df.empty:
             return
 
         year = int(race_df["Year"].iloc[0])
         round_num = int(race_df["Round"].iloc[0])
         circuit_type = str(race_df["CircuitType"].iloc[0])
+        circuit_id = str(race_df["CircuitId"].iloc[0]).lower().strip()
+        cprof = get_circuit_profile(circuit_id)
         field_size = max(int(race_df["FieldSize"].iloc[0]), len(race_df), 18)
         is_reset_early = (year in REGULATION_RESET_YEARS) and (round_num <= 6)
 
-        # Adaptive learning rates: faster adaptation early in a regulation reset
         alpha_car = 0.46 if is_reset_early else (0.30 if round_num <= 4 else 0.21)
         alpha_car_short = 0.52 if is_reset_early else 0.36
         alpha_car_long = 0.18 if is_reset_early else 0.10
@@ -212,13 +358,17 @@ class RatingState:
         pos_clean = df["Position"].fillna(field_size)
         df["race_z"] = ((field_size + 1) / 2.0 - pos_clean) / (field_size / 3.2)
 
+        # Update circuit historical attrition
+        race_dnfs = float(df["IsDNF"].astype(bool).sum())
+        self.circuit_dnf_num[circuit_id] = 0.92 * self.circuit_dnf_num[circuit_id] + race_dnfs
+        self.circuit_dnf_den[circuit_id] = 0.92 * self.circuit_dnf_den[circuit_id] + float(len(df))
+
         # 3. Update Constructor ratings (subtracting pre-race driver skill so car pace is driver-adjusted!)
         for team, tdf in df.groupby("Team"):
             self.team_races_in_season[team] += 1
             seen_before = team in self.team_quali_pace and self.team_races_in_season[team] > 1
             eff_alpha = max(alpha_car, 0.55) if (not seen_before and round_num <= 2) else alpha_car
 
-            # Driver-adjusted qualifying car pace
             adj_q = [
                 float(r["quali_z"]) - DRIVER_WEIGHT_IN_PACE * self.driver_quali_skill[r["Driver"]]
                 for _, r in tdf.iterrows()
@@ -229,7 +379,6 @@ class RatingState:
                 team_q_obs = (0.58 * adj_q[0] + 0.42 * adj_q[-1]) if len(adj_q) > 1 else adj_q[0]
                 self.team_quali_pace[team] = (1.0 - eff_alpha) * self.team_quali_pace[team] + eff_alpha * team_q_obs
 
-            # Driver-adjusted race car pace (classified non-DNF finishers)
             finished_tdf = tdf[~tdf["IsDNF"].astype(bool)]
             if not finished_tdf.empty:
                 adj_r = [
@@ -238,19 +387,45 @@ class RatingState:
                 ]
                 adj_r.sort(reverse=True)
                 team_r_obs = (0.58 * adj_r[0] + 0.42 * adj_r[-1]) if len(adj_r) > 1 else adj_r[0]
+
+                # Capture regulation-era track-characteristic residuals BEFORE overwriting baseline
+                era_res = float(np.clip(team_r_obs - self.team_era_pace[team], -1.8, 1.8))
+                if cprof["downforce"] >= 0.68:
+                    self.team_era_df_resid[team] = 0.78 * self.team_era_df_resid[team] + 0.22 * era_res
+                elif cprof["downforce"] <= 0.40:
+                    self.team_era_df_resid[team] = 0.82 * self.team_era_df_resid[team] - 0.18 * era_res
+
+                if cprof["power"] >= 0.72:
+                    self.team_era_pwr_resid[team] = 0.78 * self.team_era_pwr_resid[team] + 0.22 * era_res
+                elif cprof["power"] <= 0.40:
+                    self.team_era_pwr_resid[team] = 0.82 * self.team_era_pwr_resid[team] - 0.18 * era_res
+
+                if cprof["tyre_deg"] >= 0.72:
+                    self.team_era_deg_resid[team] = 0.78 * self.team_era_deg_resid[team] + 0.22 * era_res
+
                 self.team_race_pace[team] = (1.0 - eff_alpha) * self.team_race_pace[team] + eff_alpha * team_r_obs
+                self.team_era_pace[team] = (1.0 - eff_alpha) * self.team_era_pace[team] + eff_alpha * team_r_obs
                 self.team_pace_short[team] = (1.0 - alpha_car_short) * self.team_pace_short[team] + alpha_car_short * team_r_obs
                 self.team_pace_long[team] = (1.0 - alpha_car_long) * self.team_pace_long[team] + alpha_car_long * team_r_obs
 
-                circ_res = team_r_obs - self.team_race_pace[team]
-                key = (team, circuit_type)
-                self.team_circuit_pace[key] = 0.80 * self.team_circuit_pace[key] + 0.20 * circ_res
+                circ_res = float(np.clip(team_r_obs - self.team_race_pace[team], -1.8, 1.8))
+                self.team_circuit_pace[(team, circuit_type)] = 0.80 * self.team_circuit_pace[(team, circuit_type)] + 0.20 * circ_res
+                self.team_exact_track[(team, circuit_id)] = 0.75 * self.team_exact_track[(team, circuit_id)] + 0.25 * circ_res
 
-            # Team points per car
+                # Pit-wall & Sunday strategy gain (clean grid-to-finish delta, weighted more on multi-stop tracks)
+                clean_fin = finished_tdf[~finished_tdf["IsPitLaneStart"].astype(bool)]
+                if not clean_fin.empty:
+                    avg_gain = float(
+                        np.clip((clean_fin["GridPosition"] - clean_fin["Position"]).mean(), -8.0, 8.0)
+                    )
+                    strat_alpha = 0.22 if cprof["typical_stops"] >= 2.0 else 0.14
+                    self.team_strategy_gain[team] = (
+                        (1.0 - strat_alpha) * self.team_strategy_gain[team] + strat_alpha * avg_gain
+                    )
+
             pts_per_car = float(tdf["TotalWeekendPoints"].mean())
             self.team_recent_pts[team] = (1.0 - eff_alpha) * self.team_recent_pts[team] + eff_alpha * pts_per_car
 
-            # Total team DNF rate (consistent across 2018-2026 regardless of FIA status granularity)
             dnfs = float(tdf["IsDNF"].astype(bool).sum())
             entries = float(len(tdf))
             self.team_dnf_num[team] = 0.95 * self.team_dnf_num[team] + dnfs
@@ -263,18 +438,15 @@ class RatingState:
                 a, b = rows[0], rows[1]
                 da, db = a["Driver"], b["Driver"]
 
-                # Rookies / newcomers have higher uncertainty -> faster Elo step in first 15 races
                 lr_a = 0.22 if self.driver_starts[da] < 15 else 0.10
                 lr_b = 0.22 if self.driver_starts[db] < 15 else 0.10
 
-                # Qualifying H2H Elo update (zero-sum across teammates -> zero car bias)
                 obs_q_diff = float(np.clip(a["quali_z"] - b["quali_z"], -2.2, 2.2))
                 exp_q_diff = self.driver_quali_skill[da] - self.driver_quali_skill[db]
                 err_q = obs_q_diff - exp_q_diff
                 self.driver_quali_skill[da] += lr_a * err_q
                 self.driver_quali_skill[db] -= lr_b * err_q
 
-                # Race H2H Elo update (only when BOTH cars finish cleanly)
                 if not bool(a["IsDNF"]) and not bool(b["IsDNF"]):
                     obs_r_diff = float(np.clip(a["race_z"] - b["race_z"], -2.2, 2.2))
                     exp_r_diff = self.driver_race_skill[da] - self.driver_race_skill[db]
@@ -282,7 +454,6 @@ class RatingState:
                     self.driver_race_skill[da] += lr_a * err_r
                     self.driver_race_skill[db] -= lr_b * err_r
 
-            # Update composite skill + per-driver metrics
             for row in rows:
                 drv = row["Driver"]
                 is_dnf = bool(row["IsDNF"])
@@ -294,25 +465,25 @@ class RatingState:
                     0.45 * self.driver_quali_skill[drv] + 0.55 * self.driver_race_skill[drv]
                 )
 
-                # Overall recent form & circuit-type residual
                 lr_form = 0.36 if self.driver_starts[drv] < 8 else 0.22
                 if not is_dnf:
                     self.driver_form[drv] = (1.0 - lr_form) * self.driver_form[drv] + lr_form * float(row["race_z"])
                     exp_perf = self.team_race_pace[team] + DRIVER_WEIGHT_IN_PACE * self.driver_skill[drv]
                     circ_res = float(np.clip(float(row["race_z"]) - exp_perf, -1.8, 1.8))
-                    ckey = (drv, circuit_type)
-                    self.driver_circuit_skill[ckey] = 0.84 * self.driver_circuit_skill[ckey] + 0.16 * circ_res
+                    self.driver_circuit_skill[(drv, circuit_type)] = (
+                        0.84 * self.driver_circuit_skill[(drv, circuit_type)] + 0.16 * circ_res
+                    )
+                    self.driver_exact_track[(drv, circuit_id)] = (
+                        0.76 * self.driver_exact_track[(drv, circuit_id)] + 0.24 * circ_res
+                    )
 
-                # Clean racecraft (positions gained from grid, excluding DNFs & pit-lane starts)
                 if not is_dnf and not is_pit and pd.notna(row["GridPosition"]) and pd.notna(row["Position"]):
                     pos_gain = float(np.clip(row["GridPosition"] - row["Position"], -10.0, 10.0))
                     self.driver_racecraft[drv] = 0.82 * self.driver_racecraft[drv] + 0.18 * pos_gain
 
-                # Driver overall DNF rate
                 self.driver_dnf_num[drv] = 0.95 * self.driver_dnf_num[drv] + (1.0 if is_dnf else 0.0)
                 self.driver_dnf_den[drv] = 0.95 * self.driver_dnf_den[drv] + 1.0
 
-                # Career & team stint counters
                 self.driver_starts[drv] += 1
                 if self.driver_last_team.get(drv) == team:
                     self.driver_team_stint[(drv, team)] += 1
@@ -336,7 +507,8 @@ def build_chronological_race_features(
 ) -> tuple[pd.DataFrame, RatingState]:
     """
     Walk strictly chronologically through all races, emitting leak-free pre-race
-    features BEFORE updating ratings with each race's outcomes.
+    features (plus Saturday-night grid features for post-qualifying modeling)
+    BEFORE updating ratings with each race's outcomes.
     """
     df = race_results_df.sort_values(["Year", "Round", "Position"], na_position="last").reset_index(
         drop=True
@@ -362,9 +534,16 @@ def build_chronological_race_features(
                 year=year_int,
                 round_num=rnd_int,
                 total_rounds=total_rounds,
+                circuit_id=row["CircuitId"],
+                grid_pos=row["GridPosition"],
+                quali_gap_to_pole=row.get("QualiPctGapToPole"),
+                is_pit_lane_start=bool(row.get("IsPitLaneStart", False)),
+                field_size=field_size,
             )
             pos = float(row["Position"]) if pd.notna(row["Position"]) else float(field_size)
+            q_pos = float(row["QualiPosition"]) if pd.notna(row.get("QualiPosition")) else float(row["GridPosition"])
             target_race_score = ((field_size + 1) / 2.0 - pos) / (field_size / 3.2)
+            target_quali_score = ((field_size + 1) / 2.0 - q_pos) / (field_size / 3.2)
 
             feature_rows.append(
                 {
@@ -377,8 +556,11 @@ def build_chronological_race_features(
                     "Team": row["Team"],
                     "FieldSize": field_size,
                     "HasSprint": bool(row.get("HasSprint", False)),
+                    "GridPosition": float(row["GridPosition"]),
+                    "QualiPosition": q_pos,
                     "TargetPosition": pos,
                     "TargetRaceScore": float(target_race_score),
+                    "TargetQualiScore": float(target_quali_score),
                     "TargetPoints": float(row["Points"]),
                     "TargetSprintPoints": float(row.get("SprintPoints", 0.0)),
                     "TargetTotalWeekendPoints": float(row["TotalWeekendPoints"]),
@@ -432,7 +614,9 @@ def export_rating_tables(
                 "Team": team,
                 "TeamRacePace": round(state.team_race_pace[team], 4),
                 "TeamQualiPace": round(state.team_quali_pace[team], 4),
+                "TeamEraPace": round(state.team_era_pace[team], 4),
                 "TeamPaceTrend": round(state.team_pace_short[team] - state.team_pace_long[team], 4),
+                "StrategyGain": round(state.team_strategy_gain[team], 3),
                 "RecentPtsPerCar": round(state.team_recent_pts[team], 2),
                 "TeamDNFRate": round(dnf_rate, 4),
             }
