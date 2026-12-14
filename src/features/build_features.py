@@ -1,155 +1,146 @@
-import pandas as pd
+"""Leak-free feature pipeline for both race-level modeling and season summaries."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 
-FEATURE_COLS = [
-    "AvgPoints",
-    "AvgFinish",
-    "AvgGrid",
-    "PodiumRate",
-    "WinRate",
-    "DNFRate",
-    "AvgPositionChange",
-    "RollingAvgPoints",
-    "RollingPodiumRate",
-    "PrevYearPoints",
-    "PrevYearPodiums",
-]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.features.ratings import (
+    RACE_FEATURE_COLS,
+    build_chronological_race_features,
+    export_rating_tables,
+)
+from src.utils.config import GRID_2027, PROCESSED_DIR
+
+# Exported for downstream modules
+FEATURE_COLS = RACE_FEATURE_COLS
 
 
-def build_driver_features(season_df):
+def build_driver_season_summary(race_results_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Build comprehensive driver features for modeling.
-
-    Features include:
-    - Total points
-    - Average points per race
-    - Podium rate
-    - DNF rate
-    - Average starting position
-    - Average finishing position
-    - Consistency (std of points)
+    Build clean per-driver, per-season summary table with accurate DNF & Sprint stats.
+    Also attaches strictly lagged prior-season features (never leaking current year).
     """
+    rows = []
+    for (year, driver), g in race_results_df.groupby(["Year", "Driver"], sort=True):
+        total_races = len(g)
+        gp_points = float(g["Points"].sum())
+        sprint_points = float(g.get("SprintPoints", pd.Series(0.0, index=g.index)).sum())
+        total_points = gp_points + sprint_points
+        avg_points = total_points / total_races if total_races > 0 else 0.0
 
-    driver_stats = []
+        finished = g[~g["IsDNF"].astype(bool)]
+        avg_finish = float(g["Position"].mean())
+        avg_grid = float(g["GridPosition"].mean())
+        podiums = int((g["Position"] <= 3).sum())
+        wins = int((g["Position"] == 1).sum())
+        dnfs = int(g["IsDNF"].astype(bool).sum())
+        mech_dnfs = int(g["IsMechanicalDNF"].astype(bool).sum())
 
-    for driver in season_df["DriverFull"].unique():
-        driver_data = season_df[season_df["DriverFull"] == driver].copy()
+        clean_pos_change = finished[~finished["IsPitLaneStart"].astype(bool)]
+        if not clean_pos_change.empty:
+            avg_pos_change = float(
+                (clean_pos_change["GridPosition"] - clean_pos_change["Position"]).mean()
+            )
+        else:
+            avg_pos_change = 0.0
 
-        # Basic stats
-        total_races = len(driver_data)
-        total_points = driver_data["Points"].sum()
-        avg_points = driver_data["Points"].mean()
-        std_points = driver_data["Points"].std()
+        team = g["Team"].mode().iloc[0] if not g["Team"].mode().empty else "Unknown"
+        avg_quali_gap = float(g["QualiPctGapToPole"].mean()) if g["QualiPctGapToPole"].notna().any() else np.nan
 
-        # Position stats
-        avg_finish = driver_data["Position"].mean()
-        median_finish = driver_data["Position"].median()
-        avg_grid = driver_data["GridPosition"].mean()
-
-        # Podiums and wins
-        podiums = (driver_data["Position"] <= 3).sum()
-        wins = (driver_data["Position"] == 1).sum()
-        podium_rate = podiums / total_races if total_races > 0 else 0
-        win_rate = wins / total_races if total_races > 0 else 0
-
-        # DNFs
-        dnfs = driver_data["Position"].isna().sum()
-        dnf_rate = dnfs / total_races if total_races > 0 else 0
-
-        # Positions gained/lost
-        driver_data["PositionChange"] = (
-            driver_data["GridPosition"] - driver_data["Position"]
-        )
-        avg_position_change = driver_data["PositionChange"].mean()
-
-        # Team (most common team for the driver in this season)
-        team = (
-            driver_data["Team"].mode()[0]
-            if len(driver_data["Team"].mode()) > 0
-            else "Unknown"
-        )
-
-        # Year
-        year = driver_data["Year"].iloc[0]
-
-        driver_stats.append(
+        rows.append(
             {
-                "Year": year,
+                "Year": int(year),
                 "Driver": driver,
                 "Team": team,
                 "TotalRaces": total_races,
+                "GPPoints": gp_points,
+                "SprintPoints": sprint_points,
                 "TotalPoints": total_points,
                 "AvgPoints": avg_points,
-                "StdPoints": std_points,
                 "AvgFinish": avg_finish,
-                "MedianFinish": median_finish,
                 "AvgGrid": avg_grid,
+                "AvgQualiPctGapToPole": avg_quali_gap,
                 "Podiums": podiums,
                 "Wins": wins,
-                "PodiumRate": podium_rate,
-                "WinRate": win_rate,
+                "PodiumRate": podiums / total_races if total_races else 0.0,
+                "WinRate": wins / total_races if total_races else 0.0,
                 "DNFs": dnfs,
-                "DNFRate": dnf_rate,
-                "AvgPositionChange": avg_position_change,
+                "MechanicalDNFs": mech_dnfs,
+                "DNFRate": dnfs / total_races if total_races else 0.0,
+                "AvgPositionChange": avg_pos_change,
             }
         )
 
-    features_df = pd.DataFrame(driver_stats)
+    summary = pd.DataFrame(rows).sort_values(["Driver", "Year"]).reset_index(drop=True)
 
-    # Sort by total points
-    features_df = features_df.sort_values("TotalPoints", ascending=False).reset_index(
+    # Strictly lagged rolling/previous features (shifted BEFORE rolling -> zero leakage!)
+    grp = summary.groupby("Driver")
+    summary["PrevYearPoints"] = grp["TotalPoints"].shift(1).fillna(0.0)
+    summary["PrevYearPodiums"] = grp["Podiums"].shift(1).fillna(0.0)
+    summary["PrevRollingAvgPoints"] = (
+        grp["TotalPoints"]
+        .transform(lambda s: s.shift(1).rolling(window=3, min_periods=1).mean())
+        .fillna(0.0)
+    )
+    summary["PrevRollingPodiumRate"] = (
+        grp["PodiumRate"]
+        .transform(lambda s: s.shift(1).rolling(window=3, min_periods=1).mean())
+        .fillna(0.0)
+    )
+
+    return summary.sort_values(["Year", "TotalPoints"], ascending=[True, False]).reset_index(
         drop=True
     )
 
-    return features_df
 
-
-def add_rolling_features(features_df, window=3):
+def prepare_race_training_data(
+    race_features_df: pd.DataFrame, min_train_year: int = 2019
+) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     """
-    Add rolling/temporal features (e.g., form from previous seasons).
-
-    Args:
-        features_df: DataFrame with yearly driver features
-        window: Number of previous seasons to consider
-
-    Returns:
-        DataFrame with rolling features
+    Return leak-free feature matrix X, race-score target y_score, and DNF target y_dnf.
+    Drops the burn-in year (2018) so ratings are warm before model fitting.
     """
-    features_df = features_df.sort_values(["Driver", "Year"])
-
-    # Rolling averages
-    features_df["RollingAvgPoints"] = features_df.groupby("Driver")[
-        "TotalPoints"
-    ].transform(lambda x: x.rolling(window=window, min_periods=1).mean())
-
-    features_df["RollingPodiumRate"] = features_df.groupby("Driver")[
-        "PodiumRate"
-    ].transform(lambda x: x.rolling(window=window, min_periods=1).mean())
-
-    # Previous year performance
-    features_df["PrevYearPoints"] = features_df.groupby("Driver")["TotalPoints"].shift(
-        1
-    )
-    features_df["PrevYearPodiums"] = features_df.groupby("Driver")["Podiums"].shift(1)
-
-    # Fill NaN for drivers in their first year
-    features_df["PrevYearPoints"] = features_df["PrevYearPoints"].fillna(0)
-    features_df["PrevYearPodiums"] = features_df["PrevYearPodiums"].fillna(0)
-
-    return features_df
+    usable = race_features_df[race_features_df["Year"] >= min_train_year].copy()
+    X = usable[RACE_FEATURE_COLS].fillna(0.0)
+    y_score = usable["TargetRaceScore"]
+    y_dnf = usable["TargetIsDNF"]
+    return X, y_score, y_dnf
 
 
-def prepare_training_data(features_df):
-    """
-    Prepare features for machine learning model.
+def run_feature_pipeline(
+    input_path: Path | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Run full leak-free feature engineering pipeline and persist processed CSVs."""
+    src_path = input_path or (PROCESSED_DIR / "race_results_2018_2026.csv")
+    if not src_path.exists():
+        raise FileNotFoundError(
+            f"Raw merged race data not found at {src_path}. Run `python src/data/fetch_data.py` first."
+        )
 
-    Returns:
-        X (features), y (target - total points)
-    """
-    # Target variable
-    y = features_df["TotalPoints"]
+    raw_df = pd.read_csv(src_path)
+    race_features_df, final_state = build_chronological_race_features(raw_df)
+    season_summary_df = build_driver_season_summary(raw_df)
+    driver_ratings_df, constructor_ratings_df = export_rating_tables(final_state, GRID_2027)
 
-    # Feature columns
-    X = features_df[FEATURE_COLS]
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    race_features_df.to_csv(PROCESSED_DIR / "race_features.csv", index=False)
+    season_summary_df.to_csv(PROCESSED_DIR / "driver_features.csv", index=False)
+    driver_ratings_df.to_csv(PROCESSED_DIR / "driver_ratings.csv", index=False)
+    constructor_ratings_df.to_csv(PROCESSED_DIR / "constructor_ratings.csv", index=False)
 
-    return X, y
+    print(f"Built {len(race_features_df)} leak-free race-level feature rows ({raw_df['Year'].min()}-{raw_df['Year'].max()})")
+    print(f"Built {len(season_summary_df)} driver-season summary rows")
+    print(f"Exported {len(driver_ratings_df)} driver ratings and {len(constructor_ratings_df)} constructor ratings")
+    return race_features_df, season_summary_df, driver_ratings_df, constructor_ratings_df
+
+
+if __name__ == "__main__":
+    run_feature_pipeline()

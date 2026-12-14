@@ -1,0 +1,23 @@
+Driver,Team,DriverSkill,QualiSkill,RaceSkill,Racecraft,DriverDNFRate,TeamPace,CombinedPrior,CareerStartsTracked
+Max Verstappen,Red Bull Racing,0.7041,0.4065,0.9475,2.5649,0.1009,0.8183,0.9365,196
+Nico Hulkenberg,Audi,0.2828,0.4185,0.1718,0.4154,0.138,-0.0307,-0.0352,140
+Carlos Sainz,Williams,0.2522,0.3324,0.1866,1.1165,0.1322,-0.4337,-0.458,195
+Isack Hadjar,Red Bull Racing,0.202,0.3707,0.064,-2.0454,0.0867,0.8183,0.7607,44
+Pierre Gasly,Alpine,0.1777,0.1773,0.178,-0.5959,0.083,0.0161,0.0448,196
+Lando Norris,McLaren,0.1584,0.2399,0.0917,0.5315,0.124,1.0083,0.8803,175
+Fernando Alonso,Aston Martin,0.1441,0.157,0.1335,1.2961,0.3187,-0.5283,-0.7328,158
+Alexander Albon,Williams,0.1431,0.2291,0.0727,0.4016,0.3011,-0.4337,-0.4962,152
+Kimi Antonelli,Mercedes,0.1328,0.1191,0.144,0.7335,0.0634,1.1425,1.0495,47
+Gabriel Bortoleto,Audi,0.0902,0.1573,0.0353,1.8141,0.1616,-0.0307,-0.1026,47
+Charles Leclerc,Ferrari,0.0681,0.0391,0.0919,0.7746,0.1077,0.7943,0.7021,196
+Franco Colapinto,Alpine,0.0669,-0.0505,0.163,1.3979,0.1441,0.0161,0.006,50
+Lewis Hamilton,Ferrari,0.0591,-0.0494,0.148,1.7381,0.0672,0.7943,0.699,195
+Oliver Bearman,Haas,0.0497,-0.0213,0.1078,1.2263,0.2086,-0.2406,-0.3515,50
+George Russell,Mercedes,0.005,0.1694,-0.1296,-0.8396,0.0912,1.1425,1.0048,175
+Oscar Piastri,McLaren,-0.0085,0.0097,-0.0234,1.888,0.0882,1.0083,0.8219,93
+Sergio Perez,Cadillac,-0.0545,0.0445,-0.1354,2.9252,0.2378,-0.869,-1.1429,170
+Liam Lawson,Racing Bulls,-0.0586,-0.1667,0.0299,-0.2223,0.0691,0.1659,0.1583,58
+Lance Stroll,Aston Martin,-0.1496,-0.2115,-0.099,3.7451,0.4651,-0.5283,-0.8356,194
+Arvid Lindblad,Racing Bulls,-0.1587,-0.0508,-0.247,2.627,0.2432,0.1659,0.1233,23
+Valtteri Bottas,Cadillac,-0.1808,-0.034,-0.3009,0.7591,0.4165,-0.869,-1.1871,172
+Rafael Camara,Haas,-0.249,-0.0913,-0.378,-0.179,0.1059,-0.2406,-0.4561,4
