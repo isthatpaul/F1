@@ -1,288 +1,168 @@
-# F1 2026 Drivers' Championship Prediction
+# F1 Predictor Lab — Dual-Rating & Monte Carlo Championship Forecasting (v2.0)
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://pauls-f1-lab.streamlit.app)
 
-A machine learning project that predicts the 2026 Formula 1 Drivers' Championship using historical race data loaded via [FastF1](https://theoehrly.github.io/Fast-F1/) and a linear regression model — with an interactive **Streamlit dashboard** for exploring predictions, model performance, and driver deep-dives.
+A leak-free, race-level Formula 1 forecasting engine and dark-telemetry **Streamlit dashboard** trained on **2018–2026** Grand Prix, Sprint, and Qualifying data — separating **car-independent driver skill** from **constructor pace** and simulating full seasons with **10,000 Monte Carlo runs**.
 
 ---
 
-## Table of Contents
+## What Changed in v2.0 (Fixing v1's Forecasting Flaws)
 
-- [Project Overview](#project-overview)
-- [Results](#results)
-- [Screenshots](#screenshots)
-- [Project Structure](#project-structure)
-- [Setup & Installation](#setup--installation)
-- [Usage](#usage)
-- [Streamlit Dashboard](#streamlit-dashboard)
-- [Model Details](#model-details)
-- [Tech Stack](#tech-stack)
-
----
-
-## Project Overview
-
-**Goal:** Predict which driver will win the 2026 F1 Drivers' Championship based on historical performance features derived from 2023–2025 season data.
-
-**Approach:**
-
-1. Load historical F1 race results (2023–2025) via FastF1 API
-2. Engineer per-driver performance features (win rate, podium rate, DNF rate, average finish, rolling averages, etc.)
-3. Train a linear regression model on historical championship points
-4. Predict 2026 championship points and rank all drivers
+| Limitation in v1 | Upgrade in v2.0 |
+| :--- | :--- |
+| Same-season leakage (`AvgPoints` leaked `TotalPoints` -> fake 0.975 $R^2$) | Strictly chronological pre-race features (`< Round r`) with expanding **walk-forward validation (2021–2026)** |
+| Only 2023–2024 loaded (46 rows), missing 2025 & Sprint points | **2018–2026** full dataset (**3,964 entries**), including **Sprints** and **Qualifying % gap to pole** (exact FIA point totals) |
+| Dropped `Team` completely (team transfers & rookies broke predictions) | **Coupled Dual-Rating Engine**: Teammate-adjusted Bayesian Elo for **Driver Skill** + driver-adjusted **Constructor Pace** & lineage tracking |
+| Broken DNF detection (`Position.isna()` missed 99% of retirements) | Status-based DNF & reliability tracking + pit-lane start (`Grid = 0`) cleaning |
+| Linear regression with negative points & arbitrary softmax probabilities | **Ridge + HistGradientBoostingRegressor** race ensemble + **10,000-run vectorized Monte Carlo simulator** with correlated car shocks, P10–P90 bands, and calibrated odds |
+| Static preseason forecast blind to regulation resets | **Dynamic in-season updating** with regulation-reset mean reversion (`2022`, `2026`) and fast early-season adaptation |
 
 ---
 
-## Results
+## 2027 World Championship Forecast (10,000 Monte Carlo Runs)
 
-### 🏆 2026 Predicted Champion: **Max Verstappen**
+Simulated over the confirmed **2027 calendar (24 Grands Prix + 10 Sprint weekends)** and **11-team / 22-driver grid**:
 
-| Pos | Driver          | 2026 Team       | Predicted Points | Win Probability |
-| --- | --------------- | --------------- | ---------------- | --------------- |
-| 1   | Max Verstappen  | Red Bull Racing | 400              | 29.9%           |
-| 2   | Lando Norris    | McLaren         | 343              | 16.9%           |
-| 3   | Charles Leclerc | Ferrari         | 328              | 14.5%           |
-| 4   | Carlos Sainz    | Williams †      | 277              | 8.7%            |
-| 5   | Oscar Piastri   | McLaren         | 262              | 7.5%            |
-| 6   | George Russell  | Mercedes        | 226              | 5.2%            |
-| 7   | Lewis Hamilton  | Ferrari †       | 206              | 4.3%            |
-| 8   | Sergio Perez    | (Red Bull) ‡    | 140              | 2.2%            |
-| 9   | Fernando Alonso | Aston Martin    | 67               | 1.1%            |
-| 10  | Oliver Bearman  | Haas F1 Team    | 50               | 0.9%            |
+### Drivers' Championship — Top 10
 
-**Notable 2026 driver moves (not reflected in training data):**
+| Pos | Driver | 2027 Team | Exp. Points | P10–P90 Range | Title Odds | 2026 Actual |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: |
+| 1 | **Max Verstappen** | Red Bull Racing | **360.7** | 231 – 485 | **39.6%** | 341 |
+| 2 | **Kimi Antonelli** | Mercedes | **300.7** | 176 – 427 | **15.5%** | 442 |
+| 3 | **Lando Norris** | McLaren | **291.8** | 168 – 417 | **15.4%** | 284 |
+| 4 | **George Russell** | Mercedes | **289.6** | 165 – 414 | **12.2%** | 294 |
+| 5 | **Oscar Piastri** | McLaren | **247.8** | 130 – 369 | **5.3%** | 200 |
+| 6 | **Isack Hadjar** | Red Bull Racing | **232.3** | 116 – 354 | **2.0%** | 130 |
+| 7 | **Charles Leclerc** | Ferrari | **228.5** | 114 – 353 | **4.9%** | 262 |
+| 8 | **Lewis Hamilton** | Ferrari | **224.7** | 109 – 347 | **4.9%** | 283 |
+| 9 | **Franco Colapinto** | Alpine | **75.4** | 18 – 150 | **0.0%** | 35 |
+| 10 | **Pierre Gasly** | Alpine | **75.3** | 18 – 149 | **0.1%** | 54 |
 
-| Driver           | Previous Team | 2026 Team          |
-| ---------------- | ------------- | ------------------ |
-| Lewis Hamilton   | Mercedes      | Ferrari            |
-| Carlos Sainz     | Ferrari       | Williams           |
-| Kimi Antonelli   | — (rookie)    | Mercedes           |
-| Liam Lawson      | RB            | Red Bull Racing    |
-| Esteban Ocon     | Alpine        | Haas F1 Team       |
-| Nico Hulkenberg  | Haas F1 Team  | Kick Sauber / Audi |
-| Jack Doohan      | — (reserve)   | Alpine             |
-| Franco Colapinto | Williams      | Alpine             |
+*(Note: Verstappen's 2027 edge reflects Red Bull's dominant late-2026 surge — 120 pts in the final 6 rounds vs. Antonelli's 102 — while Mercedes and Red Bull enter 2027 virtually tied for the Constructors' title at **32.9% vs. 33.0%**.)*
 
-> † Team label corrected to 2026 reality; model predictions are based on driver performance history (2023–2025) at their previous constructors.  
-> ‡ Sergio Perez was replaced at Red Bull by **Liam Lawson** for 2026; his prediction reflects historical Red Bull-era performance.
+### Constructors' Championship — Top 5
 
-> **Limitation:** The model predicts based on a driver's historical performance regardless of constructor change. Actual results may differ significantly when a driver switches to a weaker or stronger team.
-
-### Model Performance
-
-| Metric                    | Train          | Test      |
-| ------------------------- | -------------- | --------- |
-| R²                        | 0.9995         | 0.9750    |
-| RMSE                      | 2.89 pts       | 14.66 pts |
-| MAE                       | —              | 7.43 pts  |
-| Cross-val R² (mean ± std) | 0.9935 ± 0.003 | —         |
-
-The model achieves an **R² of 0.975 on the test set**, indicating strong predictive accuracy. The high training R² (0.9995) with good test performance confirms the model generalises well without significant overfitting.
-
-### Top Feature Importances
-
-| Feature           | Coefficient | Direction |
-| ----------------- | ----------- | --------- |
-| RollingPodiumRate | −70.49      | Negative  |
-| PodiumRate        | +59.21      | Positive  |
-| AvgPoints         | +23.94      | Positive  |
-| DNFRate           | +16.71      | Positive  |
-| WinRate           | −7.72       | Negative  |
-
-> Note: Negative coefficients for rolling features vs positive for season-aggregate features reflect multi-collinearity in the linear model; the net effect of podium/win performance is strongly positive.
+| Pos | Constructor | Exp. Points | P10–P90 Range | WCC Odds |
+| :---: | :--- | :---: | :---: | :---: |
+| 1 | **Red Bull Racing** | **593.1** | 370 – 812 | **33.0%** |
+| 2 | **Mercedes** | **590.3** | 365 – 812 | **32.9%** |
+| 3 | **McLaren** | **539.6** | 323 – 758 | **22.6%** |
+| 4 | **Ferrari** | **453.3** | 246 – 675 | **11.3%** |
+| 5 | **Alpine** | **150.7** | 45 – 281 | **0.1%** |
 
 ---
 
-## Screenshots
+## Honest Walk-Forward Validation (2021–2026)
 
-### Championship Predictions — Top 10
+Every holdout year is predicted **strictly out-of-time** (trained only on seasons `< Y`):
 
-![Championship Predictions](docs/images/championship_predictions.png)
+| Season | Reg Reset? | Race Pos MAE | Race Spearman | Pre-Season (R0) MAE | After Round 5 MAE | Round-5 Spearman | Round-5 Pick vs. Actual |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| 2021 | No | 2.89 | 0.764 | 40.0 pts | **18.5 pts** | 0.973 | Hamilton vs. Verstappen *(last-lap tie)* |
+| 2022 | **Yes** | 2.96 | 0.788 | 73.1 pts | **33.3 pts** | 0.916 | **Verstappen** (Correct) |
+| 2023 | No | 3.05 | 0.765 | 42.5 pts | **40.0 pts** | 0.931 | **Verstappen** (Correct) |
+| 2024 | No | 2.99 | 0.787 | 51.5 pts | **42.2 pts** | 0.867 | **Verstappen** (Correct) |
+| 2025 | No | 3.40 | 0.685 | 50.8 pts | **25.1 pts** | 0.854 | Piastri vs. Norris *(2-pt duel)* |
+| 2026 | **Yes** | 2.95 | 0.822 | 77.1 pts | **32.9 pts** | 0.945 | **Kimi Antonelli** (Correct) |
+| **Mean** | — | **3.04 pos** | **0.769** | **55.8 pts** | **32.0 pts** | **0.914** | **4/6 Champions by R5 (R² = 0.886)** |
 
-### Win Probability Distribution
+---
 
-![Win Probability](docs/images/win_probability.png)
+## Telemetry Charts
 
-### Model Performance: Actual vs Predicted
+### 2027 Championship Forecast (with P10–P90 Uncertainty)
+![2027 Championship Predictions](docs/images/championship_predictions.png)
 
-![Model Performance](docs/images/model_performance.png)
+### 2026 Dynamic Backtest: Title Odds Across the Regulation Reset
+![2026 Title Odds Evolution](docs/images/win_probability.png)
 
-### Feature Importance
+### Strict Walk-Forward Validation: Pre-Season vs. After Round 5
+![Walk-Forward Model Performance](docs/images/model_performance.png)
 
-![Feature Importance](docs/images/feature_importance.png)
+### Leak-Free Permutation Feature Importance (2026 Temporal Holdout)
+![Permutation Feature Importance](docs/images/feature_importance.png)
 
 ---
 
 ## Project Structure
 
-```
+```text
 F1/
-├── app.py                          # Streamlit interactive dashboard
+├── app.py                              # Dark-telemetry Streamlit dashboard (5 interactive views)
+├── .streamlit/config.toml              # Dark telemetry theme config
+├── design-system/f1-predictor-lab/     # UI/UX Pro Max design system (MASTER.md + tokens.css)
 ├── data/
-│   ├── raw/                        # Raw FastF1 cached data
 │   ├── processed/
-│   │   └── driver_features.csv     # Engineered feature matrix
+│   │   ├── race_results_2018_2026.csv  # 3,964 merged GP + Sprint + Qualifying rows
+│   │   ├── race_features.csv           # Strictly pre-race leak-free feature matrix
+│   │   ├── driver_features.csv         # Accurate driver-season summaries (lagged rolling stats)
+│   │   ├── driver_ratings.csv          # Car-independent driver skill leaderboard
+│   │   └── constructor_ratings.csv     # Driver-adjusted constructor pace & reliability ratings
 │   └── predictions/
-│       ├── 2026_championship_predictions.csv
+│       ├── 2027_championship_predictions.csv
+│       ├── 2027_constructor_predictions.csv
+│       ├── 2026_backtest_evolution.csv
+│       ├── walk_forward_validation.csv
 │       └── prediction_summary.txt
-├── docs/
-│   └── images/                     # README screenshots
 ├── models/
-│   ├── feature_importance.csv      # Model coefficients per feature
-│   └── model_metrics.csv           # Train/test performance metrics
-├── notebooks/
-│   ├── 01_data_exploration.ipynb
-│   ├── 02_feature_engineering.ipynb
-│   ├── 03_model_training.ipynb
-│   └── 04_predictions.ipynb
+│   ├── model_metrics.csv               # Honest walk-forward validation metrics
+│   └── feature_importance.csv          # 2026 temporal holdout permutation importance
 ├── src/
+│   ├── utils/config.py                 # Points rules, team lineages, 2027 grid & calendar
 │   ├── data/
-│   │   └── load_fastf1.py          # FastF1 data loading utilities
+│   │   ├── fetch_data.py               # Jolpica-F1 multi-season loader (GP + Sprint + Quali)
+│   │   └── load_fastf1.py              # FastF1 session loader with Sprint & DNF support
 │   ├── features/
-│   │   └── build_features.py       # Feature engineering pipeline
+│   │   ├── ratings.py                  # Coupled Bayesian Teammate-Elo & Car Pace engine
+│   │   └── build_features.py           # Leak-free race & season feature pipeline
 │   ├── models/
-│   │   ├── train_model.py          # Model training script
-│   │   └── predict.py              # Prediction script
-│   └── visualization/
-│       └── visualize.py            # Plotting utilities
-├── requirements.txt
-└── README.md
+│   │   ├── simulator.py                # Vectorized 10,000-run Monte Carlo season simulator
+│   │   ├── train_model.py              # Ridge + HistGBR ensemble, walk-forward & 2026 backtest
+│   │   └── predict.py                  # 2027 championship forecast & What-If engine
+│   ├── ui/styles.py                    # UI/UX Pro Max telemetry CSS & SVG icon helpers
+│   └── visualization/visualize.py      # Static dark-telemetry chart exporter
+├── tests/
+│   └── test_pipeline.py                # Leakage, DNF parsing, simulator & UI contract tests
+└── requirements.txt
 ```
 
 ---
 
-## Setup & Installation
-
-### Prerequisites
-
-- Python 3.9+
-- pip
-
-### 1. Clone the repository
+## Setup & Usage
 
 ```bash
-git clone https://github.com/isthatpaul/F1.git
-cd F1
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
-# Windows
+# 1. Create and activate virtual environment
 python -m venv .venv
-.venv\Scripts\activate
+.venv\Scripts\activate      # Windows
+# source .venv/bin/activate # macOS / Linux
 
-# macOS / Linux
-python -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+# 2. Install dependencies
 pip install -r requirements.txt
-```
 
----
-
-## Usage
-
-### Option A — Jupyter Notebooks (recommended)
-
-Run the four notebooks in order:
-
-| Notebook                                 | Purpose                                      |
-| ---------------------------------------- | -------------------------------------------- |
-| `notebooks/01_data_exploration.ipynb`    | Explore raw FastF1 data                      |
-| `notebooks/02_feature_engineering.ipynb` | Build the driver feature matrix              |
-| `notebooks/03_model_training.ipynb`      | Train & evaluate the linear regression model |
-| `notebooks/04_predictions.ipynb`         | Generate 2026 championship predictions       |
-
-```bash
-jupyter lab
-```
-
-### Option B — Python scripts
-
-```bash
-# 1. Load and process data
-python src/data/load_fastf1.py
-
-# 2. Build features
+# 3. Run full end-to-end pipeline
+python src/data/fetch_data.py --start-year 2018 --end-year 2026
 python src/features/build_features.py
-
-# 3. Train model
 python src/models/train_model.py
-
-# 4. Generate predictions
 python src/models/predict.py
-```
+python src/visualization/visualize.py
 
-Predictions are saved to `data/predictions/2026_championship_predictions.csv`.
+# 4. Run integrity tests
+python -m unittest discover -s tests -v
 
----
-
-## Streamlit Dashboard
-
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://pauls-f1-lab.streamlit.app)
-
-An interactive web dashboard (`app.py`) provides three views:
-
-| Page                        | Description                                                                        |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| 🏆 Championship Predictions | Bar chart of predicted points, win probability pie chart, and full standings table |
-| 📊 Model Performance        | Train vs test metrics (R², RMSE, MAE) and feature importance chart                 |
-| 🔍 Driver Deep Dive         | Per-driver breakdown with radar/detail charts                                      |
-
-### Run the dashboard
-
-```bash
+# 5. Launch the telemetry dashboard
 streamlit run app.py
 ```
 
-The app opens at `https://pauls-f1-lab.streamlit.app/` by default.
+---
+
+## Streamlit Dashboard Views
+
+1. **2027 Championship Forecast** — Drivers' & Constructors' projections with P10–P90 Monte Carlo bands and calibrated title / top-3 odds.
+2. **2026 Dynamic Backtest** — Scrub across 2026 checkpoints (`R0 → R23`) to see how out-of-time odds adapted to Mercedes & Kimi Antonelli.
+3. **Driver Skill vs. Car Pace** — Quadrant decomposition separating teammate-adjusted driver skill from constructor car speed.
+4. **Interactive What-If Lab** — Adjust constructor winter pace shifts and regulation volatility to re-simulate 5,000–10,000 seasons live.
+5. **Walk-Forward Validation** — Honest out-of-time accuracy across 2021–2026 and leak-free permutation feature importance.
 
 ---
 
-## Model Details
-
-**Algorithm:** Linear Regression (scikit-learn `LinearRegression`)
-
-**Target variable:** Season championship points
-
-**Input features:**
-
-| Feature             | Description                                  |
-| ------------------- | -------------------------------------------- |
-| `AvgPoints`         | Average points per race in the season        |
-| `AvgFinish`         | Average finishing position                   |
-| `AvgGrid`           | Average qualifying grid position             |
-| `WinRate`           | Fraction of races won                        |
-| `PodiumRate`        | Fraction of races with a podium finish       |
-| `DNFRate`           | Fraction of races not finished               |
-| `AvgPositionChange` | Average positions gained/lost vs grid        |
-| `PrevYearPoints`    | Championship points from the previous season |
-| `PrevYearPodiums`   | Podium count from the previous season        |
-| `RollingAvgPoints`  | Rolling 3-season average points              |
-| `RollingPodiumRate` | Rolling 3-season average podium rate         |
-
-**Training data:** 2023–2025 F1 seasons
-
----
-
-## Tech Stack
-
-| Library                                        | Purpose                   |
-| ---------------------------------------------- | ------------------------- |
-| [FastF1](https://theoehrly.github.io/Fast-F1/) | F1 race data API          |
-| [scikit-learn](https://scikit-learn.org/)      | Machine learning          |
-| [pandas](https://pandas.pydata.org/)           | Data manipulation         |
-| [numpy](https://numpy.org/)                    | Numerical computing       |
-| [matplotlib](https://matplotlib.org/)          | Static visualisation      |
-| [seaborn](https://seaborn.pydata.org/)         | Statistical visualisation |
-| [plotly](https://plotly.com/python/)           | Interactive charts        |
-| [Streamlit](https://streamlit.io/)             | Interactive web dashboard |
-
----
-
-_Predictions are based on historical data and statistical modelling — not a guarantee of future results._
+_Forecasts are probabilistic Monte Carlo estimates built from historical telemetry and statistical modeling — not a guarantee of future race outcomes._
