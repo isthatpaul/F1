@@ -68,6 +68,19 @@ Every holdout year is predicted **strictly out-of-time** (trained only on season
 
 ---
 
+## Per-Race Grand Prix Predictor (Pre-Weekend & Post-Qualifying)
+
+In addition to full-season championship forecasting, `src/models/race_predictor.py` predicts individual Grand Prix weekends using **Circuit Engineering DNA** (downforce, power sensitivity, Pirelli tyre degradation, overtaking difficulty, historical attrition), **current-regulation car fit** (`2026+` active-aero era), **Sunday strategy conversion**, and **starting-grid overtaking physics**.
+
+### Out-of-Time Per-Race Backtest (All 137 Grands Prix, 2021–2026)
+
+| Mode | GPs Evaluated | Pos MAE | Spearman $\rho$ | Exact Winner % | Winner in Top 3 | Avg Podium Hits | Top-10 Accuracy |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Pre-Weekend (Before Qualifying)** | 137 | 3.08 | 0.766 | **45.3%** | **75.2%** | 1.68 / 3 | 75.7% |
+| **Post-Qualifying (Grid Locked)** | 137 | **2.63** | **0.823** | **54.0%** | **89.8%** | **2.02 / 3** | **79.3%** |
+
+---
+
 ## Telemetry Charts
 
 ### 2027 Championship Forecast (with P10–P90 Uncertainty)
@@ -157,11 +170,12 @@ python -m streamlit run app.py
 
 ## Streamlit Dashboard Views
 
-1. **2027 Championship Forecast** — Drivers' & Constructors' projections with P10–P90 Monte Carlo bands and calibrated title / top-3 odds.
-2. **2026 Dynamic Backtest** — Scrub across 2026 checkpoints (`R0 → R23`) to see how out-of-time odds adapted to Mercedes & Kimi Antonelli.
-3. **Driver Skill vs. Car Pace** — Quadrant decomposition separating teammate-adjusted driver skill from constructor car speed.
-4. **Interactive What-If Lab** — Adjust constructor winter pace shifts and regulation volatility to re-simulate 5,000–10,000 seasons live.
-5. **Walk-Forward Validation** — Honest out-of-time accuracy across 2021–2026 and leak-free permutation feature importance.
+1. **2027 Forecast** — Drivers' & Constructors' projections with P10–P90 Monte Carlo bands and calibrated title / top-3 odds.
+2. **Race Predictor** — Single-race Grand Prix simulator for all 24 rounds of 2027 (Pre-Weekend or Custom Post-Qualifying Grid, Weather & Safety Car Chaos) plus strictly out-of-time 2026 Grand Prix replays.
+3. **2026 Backtest** — Scrub across 2026 checkpoints (`R0 → R23`) to see how out-of-time odds adapted to Mercedes & Kimi Antonelli.
+4. **Driver vs. Car** — Quadrant decomposition separating teammate-adjusted driver skill from constructor car speed.
+5. **What-If Lab** — Adjust constructor winter pace shifts and regulation volatility to re-simulate 2,000–10,000 seasons live.
+6. **Validation** — Honest out-of-time accuracy across 2021–2026 and leak-free permutation feature importance.
 
 ---
 
