@@ -1,41 +1,41 @@
 ==========================================================================
               2027 F1 WORLD CHAMPIONSHIP FORECAST (10,000 SIMS)
 ==========================================================================
-Walk-Forward Race Pos MAE (2021-2026):      3.04 positions
-Walk-Forward Race Spearman:                 0.7687
-Walk-Forward Pre-Season Champ MAE:          55.8 pts
-Walk-Forward Mid-Season (R5) Champ MAE:     32.0 pts
-Walk-Forward Mid-Season (R5) Champ R2:      0.8856
+Walk-Forward Race Pos MAE (2021-2026):      3.08 positions
+Walk-Forward Race Spearman:                 0.7572
+Walk-Forward Pre-Season Champ MAE:          60.8 pts
+Walk-Forward Mid-Season (R5) Champ MAE:     32.8 pts
+Walk-Forward Mid-Season (R5) Champ R2:      0.8725
 
 TOP 10 DRIVERS (2027 PREDICTED):
 --------------------------------------------------------------------------
- PredictedPosition           Driver            Team  ExpectedPoints  PointsP10  PointsP90  WinProbability  PrevYearPoints
-                 1   Max Verstappen Red Bull Racing        360.7171      231.0      485.0           39.62           341.0
-                 2   Kimi Antonelli        Mercedes        300.6986      176.0      427.0           15.54           442.0
-                 3     Lando Norris         McLaren        291.8442      168.0      417.1           15.35           284.0
-                 4   George Russell        Mercedes        289.6124      165.0      414.0           12.15           294.0
-                 5    Oscar Piastri         McLaren        247.7626      130.0      369.0            5.28           200.0
-                 6     Isack Hadjar Red Bull Racing        232.3394      116.0      354.0            2.03           130.0
-                 7  Charles Leclerc         Ferrari        228.5409      114.0      353.0            4.89           262.0
-                 8   Lewis Hamilton         Ferrari        224.7352      109.0      347.0            4.90           283.0
-                 9 Franco Colapinto          Alpine         75.4207       18.0      150.0            0.01            35.0
-                10     Pierre Gasly          Alpine         75.2742       18.0      149.0            0.09            54.0
+ PredictedPosition          Driver            Team  ExpectedPoints  PointsP10  PointsP90  WinProbability  PrevYearPoints
+                 1  Max Verstappen Red Bull Racing        355.3181      225.0      480.0           38.30           341.0
+                 2  Kimi Antonelli        Mercedes        322.0247      196.0      448.0           22.78           442.0
+                 3  George Russell        Mercedes        279.6228      155.0      404.0            9.30           294.0
+                 4    Lando Norris         McLaren        276.0798      153.0      402.0           12.32           284.0
+                 5   Oscar Piastri         McLaren        246.4947      129.0      368.0            5.87           200.0
+                 6    Isack Hadjar Red Bull Racing        239.4817      121.0      362.0            2.72           130.0
+                 7  Lewis Hamilton         Ferrari        219.3018      105.0      341.0            4.44           283.0
+                 8 Charles Leclerc         Ferrari        216.4947      104.0      340.0            4.02           262.0
+                 9     Liam Lawson    Racing Bulls         81.8092       20.0      161.0            0.05            91.0
+                10    Pierre Gasly          Alpine         80.3844       20.0      158.0            0.10            54.0
 
 CONSTRUCTORS' CHAMPIONSHIP (2027 PREDICTED):
 --------------------------------------------------------------------------
  PredictedPosition            Team  ExpectedPoints  PointsP10  PointsP90  WinProbability
-                 1 Red Bull Racing        593.0565      370.0      812.0           32.97
-                 2        Mercedes        590.3110      365.0      812.1           32.90
-                 3         McLaren        539.6068      323.0      758.0           22.62
-                 4         Ferrari        453.2761      246.0      675.0           11.31
-                 5          Alpine        150.6949       45.0      281.1            0.09
-                 6    Racing Bulls        145.6571       42.0      276.0            0.06
-                 7            Audi        141.5666       39.0      270.0            0.05
-                 8            Haas         77.4636       13.0      165.0            0.00
-                 9        Williams         57.8238        8.0      126.1            0.00
-                10    Aston Martin         25.3730        1.0       62.0            0.00
-                11        Cadillac          9.1705        0.0       25.0            0.00
+                 1        Mercedes        601.6475      378.0      823.0           35.93
+                 2 Red Bull Racing        594.7998      371.0      814.0           33.77
+                 3         McLaren        522.5745      307.0      743.0           20.17
+                 4         Ferrari        435.7965      231.0      656.0            9.89
+                 5    Racing Bulls        161.2320       49.9      299.0            0.09
+                 6          Alpine        151.5757       45.0      283.0            0.08
+                 7            Audi        128.0869       33.0      250.0            0.05
+                 8            Haas         90.0958       17.0      188.0            0.02
+                 9        Williams         57.2295        8.0      126.0            0.00
+                10    Aston Martin         28.9017        2.0       70.0            0.00
+                11        Cadillac         12.0600        0.0       33.0            0.00
 
 ==========================================================================
-FAVORITE: Max Verstappen (Red Bull Racing) - 360.7 pts (39.6%)
+FAVORITE: Max Verstappen (Red Bull Racing) - 355.3 pts (38.3%)
 ==========================================================================

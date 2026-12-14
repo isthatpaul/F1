@@ -1,3 +1,3 @@
 Mode,RacesEvaluated,PosMAE,SpearmanRho,WinnerHitPct,WinnerInTop3Pct,AvgPodiumHits,Top10AccuracyPct
-Pre-Weekend (Before Qualifying),137,3.08,0.7662,45.3,75.2,1.68,75.7
-Post-Qualifying (Grid Locked),137,2.63,0.8231,54.0,89.8,2.02,79.3
+Pre-Weekend (Before Qualifying),137,3.11,0.7589,45.3,77.4,1.67,76.0
+Post-Qualifying (Grid Locked),137,2.65,0.8242,56.9,89.8,2.01,79.2
