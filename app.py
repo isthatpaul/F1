@@ -69,6 +69,8 @@ SHORT_TEAM = {
 FEATURE_LABELS = {
     "combined_pace_prior": "Car + Driver Prior",
     "driver_form_ewma": "Recent Driver Form",
+    "driver_short_form": "3-Race Driver Form",
+    "driver_recent_h2h": "Recent Teammate H2H",
     "team_quali_pace": "Car Quali Pace",
     "team_race_pace": "Car Race Pace",
     "team_recent_pts_per_car": "Team Pts / Car",

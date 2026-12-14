@@ -76,8 +76,8 @@ In addition to full-season championship forecasting, `src/models/race_predictor.
 
 | Mode | GPs Evaluated | Pos MAE | Spearman $\rho$ | Exact Winner % | Winner in Top 3 | Avg Podium Hits | Top-10 Accuracy |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Pre-Weekend (Before Qualifying)** | 137 | 3.08 | 0.766 | **45.3%** | **75.2%** | 1.68 / 3 | 75.7% |
-| **Post-Qualifying (Grid Locked)** | 137 | **2.63** | **0.823** | **54.0%** | **89.8%** | **2.02 / 3** | **79.3%** |
+| **Pre-Weekend (Before Qualifying)** | 137 | 3.11 | 0.759 | **45.3%** | **77.4%** | 1.67 / 3 | 76.0% |
+| **Post-Qualifying (Grid Locked)** | 137 | **2.65** | **0.824** | **56.9%** *(65.2% in 2026)* | **89.8%** | **2.01 / 3** | **79.2%** |
 
 ---
 
