@@ -1,274 +1,538 @@
-"""UI/UX Pro Max Dark Telemetry Design System CSS & crisp SVG icon helpers for Streamlit."""
+"""Impeccable Carbon & Asphalt Timing-Tower UI system for F1 Predictor Lab.
+
+Strictly follows `.impeccable.md`:
+- Flat matte warm-carbon surfaces (#0B0C0E / #121418 / #181B21) with 1px hairlines
+- Zero glassmorphism, zero radial background glows, zero 999px pill clutter
+- Zero left-border accent card stripes, zero decorative icon boxes
+- Space Grotesk (display) + IBM Plex Sans (UI) + IBM Plex Mono (tabular numerals)
+"""
 
 from __future__ import annotations
 
-# Crisp Lucide-style inline SVG icons (zero emojis as UI icons)
-SVGS = {
-    "trophy": (
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>'
-        '<path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>'
-        '<path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>'
-        '<path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>'
-    ),
-    "activity": (
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>'
-    ),
-    "sliders": (
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/>'
-        '<line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/>'
-        '<line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/>'
-        '<line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/>'
-        '<line x1="18" x2="22" y1="16" y2="16"/></svg>'
-    ),
-    "gauge": (
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>'
-    ),
-    "shield": (
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1'
-        'c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>'
-        '<path d="m9 12 2 2 4-4"/></svg>'
-    ),
-}
+import html
 
 DASHBOARD_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 :root {
-  --color-primary: #1E293B;
-  --color-secondary: #334155;
-  --color-accent: #22C55E;
-  --color-on-accent: #0F172A;
-  --color-background: #0F172A;
-  --color-foreground: #F8FAFC;
-  --color-card: rgba(27, 35, 54, 0.82);
-  --color-muted: #272F42;
-  --color-muted-foreground: #94A3B8;
-  --color-border: rgba(148, 163, 184, 0.22);
-  --color-destructive: #EF4444;
-  --color-ring: #FFFFFF;
-  --font-heading: 'Fira Code', monospace;
-  --font-body: 'Fira Sans', sans-serif;
+  --bg-canvas: #0B0C0E;
+  --bg-surface: #121418;
+  --bg-elevated: #181B21;
+  --border-hairline: #252932;
+  --border-strong: #343A46;
+  --ink-primary: #F3F4F6;
+  --ink-secondary: #9EA4B0;
+  --ink-muted: #6E7582;
+  --accent-signal: #E10600;
+  --accent-signal-text: #F87171;
+  --accent-positive: #34D399;
+  --accent-amber: #F59E0B;
+  --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Base canvas — flat matte carbon, zero ambient gradients */
 html, body, [class*="css"] {
   font-family: var(--font-body);
-  color: var(--color-foreground);
+  color: var(--ink-primary);
 }
 
 .stApp {
-  background: radial-gradient(circle at 12% 0%, rgba(34, 197, 94, 0.08), transparent 36%),
-              radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 40%),
-              var(--color-background);
+  background-color: var(--bg-canvas);
 }
 
-[data-testid="stSidebar"] {
-  background: rgba(15, 23, 42, 0.96);
-  border-right: 1px solid var(--color-border);
+/* Trim redundant Streamlit chrome while preserving sidebar toggle & a11y */
+#MainMenu { visibility: hidden; }
+footer { visibility: hidden; }
+header[data-testid="stHeader"] {
+  background: transparent;
+}
+
+.block-container {
+  padding-top: 2rem !important;
+  padding-bottom: 3rem !important;
+  max-width: 1360px;
 }
 
 h1, h2, h3 {
-  font-family: var(--font-heading) !important;
-  letter-spacing: -0.02em;
-  color: var(--color-foreground) !important;
+  font-family: var(--font-display) !important;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary) !important;
 }
 
-/* Telemetry status bar */
-.telemetry-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  margin-bottom: 18px;
-  background: var(--color-card);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
+/* Sidebar — flat pit-wall navigation rail */
+[data-testid="stSidebar"] {
+  background-color: #0E1014;
+  border-right: 1px solid var(--border-hairline);
 }
 
-.telemetry-title-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+[data-testid="stSidebar"] .block-container {
+  padding-top: 1.5rem !important;
 }
 
-.telemetry-icon-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: rgba(34, 197, 94, 0.14);
-  border: 1px solid rgba(34, 197, 94, 0.38);
-  color: #22C55E;
+.brand-mark {
+  padding: 0 4px 16px 4px;
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 16px;
 }
 
-.telemetry-title {
-  font-family: var(--font-heading);
-  font-size: 1.15rem;
+.brand-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
   font-weight: 700;
-  color: #F8FAFC;
-  margin: 0;
-  line-height: 1.2;
-}
-
-.telemetry-subtitle {
-  font-size: 0.85rem;
-  color: #94A3B8;
-  margin: 2px 0 0 0;
-}
-
-.pill-row {
+  letter-spacing: 0.04em;
+  color: var(--ink-primary);
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.telemetry-pill {
-  font-family: var(--font-heading);
+.brand-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background-color: var(--accent-signal);
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  margin-top: 4px;
+  letter-spacing: 0.03em;
+}
+
+/* Transform sidebar radio into crisp architectural nav items */
+[data-testid="stSidebar"] [role="radiogroup"] {
+  gap: 2px;
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label {
+  padding: 9px 12px !important;
+  border-radius: 4px !important;
+  border-left: 2px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease;
+  margin-bottom: 0 !important;
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+  background-color: var(--bg-elevated);
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+  background-color: var(--bg-surface);
+  border-left: 2px solid var(--accent-signal);
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child {
+  display: none !important;
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label p {
+  font-family: var(--font-body) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  color: var(--ink-secondary) !important;
+}
+
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {
+  color: var(--ink-primary) !important;
+  font-weight: 600 !important;
+}
+
+.sidebar-meta {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
   font-size: 0.72rem;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #1E293B;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  color: #E2E8F0;
-  white-space: nowrap;
+  color: var(--ink-muted);
+  line-height: 1.8;
 }
 
-.telemetry-pill.accent {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(34, 197, 94, 0.45);
-  color: #4ADE80;
+.sidebar-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-/* Glassmorphic podium & metric cards */
-.glass-card {
-  background: var(--color-card);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 16px 18px;
-  transition: border-color 180ms ease, transform 180ms ease;
+.sidebar-meta-val {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-.glass-card:hover {
-  border-color: rgba(248, 250, 252, 0.34);
+/* Editorial page masthead — typography + hairline, zero boxed banners or pills */
+.masthead {
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
-.podium-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.podium-stripe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 4px;
-  height: 100%;
-}
-
-.card-kicker {
-  font-family: var(--font-heading);
+.masthead-kicker {
+  font-family: var(--font-mono);
   font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #94A3B8;
-  margin-bottom: 4px;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
 }
 
-.card-driver {
-  font-family: var(--font-heading);
-  font-size: 1.25rem;
+.masthead-kicker .sep {
+  color: var(--border-strong);
+  margin: 0 6px;
+}
+
+.masthead-kicker .live-flag {
+  color: var(--accent-signal-text);
+}
+
+.masthead-title {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
   font-weight: 700;
-  color: #F8FAFC;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--ink-primary);
   margin: 0;
 }
 
-.card-team {
-  font-size: 0.84rem;
-  color: #CBD5E1;
-  margin-bottom: 10px;
+.masthead-lead {
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin: 8px 0 0 0;
+  max-width: 78ch;
 }
 
-.card-stats-row {
+/* Section header with inline right metadata */
+.section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  margin: 24px 0 10px 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
-.stat-value {
-  font-family: var(--font-heading);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.35rem;
+.section-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+.section-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* Asymmetric Hero — Projected Champion editorial feature */
+.champion-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: 22px 24px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.kicker-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.team-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.champ-name {
+  font-family: var(--font-display);
+  font-size: 2.15rem;
   font-weight: 700;
-  color: #F8FAFC;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--ink-primary);
+  margin: 12px 0 18px 0;
 }
 
-.stat-sub {
-  font-family: var(--font-heading);
+.champ-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.fig-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.fig-val {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.78rem;
-  color: #94A3B8;
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.15;
 }
 
-.stat-prob {
-  font-family: var(--font-heading);
+.fig-val.accent {
+  color: var(--accent-positive);
+}
+
+.fig-sub {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: #4ADE80;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  margin-top: 3px;
 }
 
-/* Native Streamlit metrics styled to match telemetry console */
-[data-testid="stMetric"] {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 12px 14px;
+.champ-note {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin-top: 16px;
 }
 
-[data-testid="stMetricValue"] {
-  font-family: var(--font-heading) !important;
+/* FIA-style Timing Tower list — flat hairline rows, zero nested cards */
+.timing-tower {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  overflow: hidden;
+  height: 100%;
+}
+
+.tower-header {
+  display: grid;
+  grid-template-columns: 34px 1fr 78px 66px;
+  align-items: center;
+  padding: 10px 16px;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.tower-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 78px 66px;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  transition: background-color 120ms ease;
+}
+
+.tower-row:last-child {
+  border-bottom: none;
+}
+
+.tower-row:hover {
+  background-color: var(--bg-elevated);
+}
+
+.tower-pos {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  color: #F8FAFC !important;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
 }
 
-[data-testid="stMetricLabel"] {
-  color: #94A3B8 !important;
-  font-size: 0.8rem !important;
+.tower-row.is-leader .tower-pos {
+  color: var(--accent-signal-text);
 }
 
-/* Accessible focus rings & pointer cursors */
+.tower-entity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tower-name {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tower-sub {
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tower-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  text-align: right;
+}
+
+.tower-prob {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  text-align: right;
+}
+
+.tower-prob.pos { color: var(--accent-positive); font-weight: 600; }
+.tower-prob.neg { color: var(--accent-signal-text); font-weight: 600; }
+
+/* Horizontal Editorial KPI Ledger (replaces 4-8 boxed metric tiles) */
+.kpi-ledger {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 22px;
+}
+
+.kpi-cell {
+  padding: 16px 20px;
+  border-right: 1px solid var(--border-hairline);
+}
+
+.kpi-cell:last-child {
+  border-right: none;
+}
+
+.kpi-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.15;
+}
+
+.kpi-value.positive { color: var(--accent-positive); }
+
+.kpi-note {
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+/* Clean flat control panel for What-If Lab */
+.panel-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+/* Subtle polish for Streamlit buttons & inputs */
+.stButton > button {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink-primary) !important;
+  border-radius: 4px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.76rem !important;
+  padding: 6px 12px !important;
+  transition: background-color 140ms ease, border-color 140ms ease !important;
+}
+
+.stButton > button:hover {
+  background-color: var(--bg-elevated) !important;
+  border-color: var(--ink-secondary) !important;
+}
+
 button, [role="button"], [role="radio"], [role="tab"], input, select {
   cursor: pointer;
 }
 
 button:focus-visible, [role="radio"]:focus-visible, [role="tab"]:focus-visible {
-  outline: 2px solid var(--color-ring) !important;
+  outline: 2px solid var(--ink-primary) !important;
   outline-offset: 2px !important;
 }
 
-/* Respect reduced-motion preferences */
+/* Clean dataframe borders */
+[data-testid="stDataFrame"] {
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+}
+
+@media (max-width: 768px) {
+  .champ-figures {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .kpi-cell {
+    border-right: none;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .kpi-cell:last-child {
+    border-bottom: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
@@ -279,50 +543,144 @@ button:focus-visible, [role="radio"]:focus-visible, [role="tab"]:focus-visible {
 """
 
 
-def render_banner(icon_key: str, title: str, subtitle: str, pills: list[tuple[str, bool]]) -> str:
-    """Return HTML for a telemetry section header banner."""
-    icon = SVGS.get(icon_key, SVGS["activity"])
-    pills_html = "".join(
-        f'<span class="telemetry-pill {"accent" if is_accent else ""}">{label}</span>'
-        for label, is_accent in pills
-    )
+def render_masthead(
+    kicker_parts: list[str],
+    title: str,
+    lead: str,
+    highlight_first: bool = False,
+) -> str:
+    """Render a clean editorial typographic masthead with zero pills or icon boxes."""
+    formatted = []
+    for i, part in enumerate(kicker_parts):
+        safe = html.escape(part)
+        if i == 0 and highlight_first:
+            formatted.append(f'<span class="live-flag">{safe}</span>')
+        else:
+            formatted.append(safe)
+    kicker_html = '<span class="sep">&middot;</span>'.join(formatted)
     return (
-        f'<div class="telemetry-banner">'
-        f'  <div class="telemetry-title-group">'
-        f'    <div class="telemetry-icon-box">{icon}</div>'
-        f'    <div>'
-        f'      <div class="telemetry-title">{title}</div>'
-        f'      <div class="telemetry-subtitle">{subtitle}</div>'
-        f'    </div>'
-        f'  </div>'
-        f'  <div class="pill-row">{pills_html}</div>'
+        f'<div class="masthead">'
+        f'  <div class="masthead-kicker">{kicker_html}</div>'
+        f'  <h1 class="masthead-title">{html.escape(title)}</h1>'
+        f'  <p class="masthead-lead">{html.escape(lead)}</p>'
         f'</div>'
     )
 
 
-def render_podium_card(
-    rank_label: str,
-    title: str,
-    subtitle: str,
-    points: float,
+def render_section_head(title: str, meta: str = "") -> str:
+    """Render a hairline-underlined section header with optional monospace metadata."""
+    meta_html = f'<span class="section-meta">{html.escape(meta)}</span>' if meta else ""
+    return (
+        f'<div class="section-head">'
+        f'  <h2 class="section-title">{html.escape(title)}</h2>'
+        f'  {meta_html}'
+        f'</div>'
+    )
+
+
+def render_champion_feature(
+    kicker: str,
+    entity_name: str,
+    team_name: str,
+    swatch_hex: str,
+    expected_pts: float,
     p10: float,
     p90: float,
     win_prob: float,
-    accent_hex: str,
+    secondary_label: str,
+    secondary_value: str,
+    secondary_sub: str,
+    note: str,
 ) -> str:
-    """Return HTML for a glassmorphic contender card with team color bar and tabular metrics."""
+    """Render the asymmetric editorial favorite callout panel (zero left-edge stripes)."""
     return (
-        f'<div class="glass-card podium-card">'
-        f'  <div class="podium-stripe" style="background:{accent_hex};"></div>'
-        f'  <div class="card-kicker">{rank_label}</div>'
-        f'  <div class="card-driver">{title}</div>'
-        f'  <div class="card-team">{subtitle}</div>'
-        f'  <div class="card-stats-row">'
-        f'    <div>'
-        f'      <div class="stat-value">{points:.0f} pts</div>'
-        f'      <div class="stat-sub">P10–P90: {p10:.0f}–{p90:.0f}</div>'
+        f'<div class="champion-panel">'
+        f'  <div>'
+        f'    <div class="kicker-inline">'
+        f'      <span>{html.escape(kicker)}</span>'
+        f'      <span class="team-tag"><span class="swatch" style="background:{swatch_hex};"></span>{html.escape(team_name)}</span>'
         f'    </div>'
-        f'    <div class="stat-prob">{win_prob:.1f}% title</div>'
+        f'    <div class="champ-name">{html.escape(entity_name)}</div>'
+        f'    <div class="champ-figures">'
+        f'      <div>'
+        f'        <div class="fig-label">Expected Points</div>'
+        f'        <div class="fig-val">{expected_pts:.1f}</div>'
+        f'        <div class="fig-sub">P10–P90: {p10:.0f}–{p90:.0f}</div>'
+        f'      </div>'
+        f'      <div>'
+        f'        <div class="fig-label">Title Probability</div>'
+        f'        <div class="fig-val accent">{win_prob:.1f}%</div>'
+        f'        <div class="fig-sub">10,000 simulations</div>'
+        f'      </div>'
+        f'      <div>'
+        f'        <div class="fig-label">{html.escape(secondary_label)}</div>'
+        f'        <div class="fig-val">{html.escape(secondary_value)}</div>'
+        f'        <div class="fig-sub">{html.escape(secondary_sub)}</div>'
+        f'      </div>'
+        f'    </div>'
         f'  </div>'
+        f'  <div class="champ-note">{html.escape(note)}</div>'
         f'</div>'
     )
+
+
+def render_timing_tower(
+    rows: list[dict],
+    col3_header: str = "EXP PTS",
+    col4_header: str = "TITLE %",
+) -> str:
+    """Render a compact FIA-inspired timing tower table with square team swatches."""
+    row_htmls = []
+    for idx, r in enumerate(rows, start=1):
+        leader_cls = " is-leader" if idx == 1 else ""
+        swatch = r.get("swatch", "#6E7582")
+        name = html.escape(str(r["name"]))
+        sub = html.escape(str(r.get("sub", "")))
+        col3 = html.escape(str(r["col3"]))
+        col4 = html.escape(str(r["col4"]))
+        col4_cls = r.get("col4_cls", "")
+        sub_html = f'<div class="tower-sub">{sub}</div>' if sub else ""
+        row_htmls.append(
+            f'<div class="tower-row{leader_cls}">'
+            f'  <div class="tower-pos">{idx:02d}</div>'
+            f'  <div class="tower-entity">'
+            f'    <span class="swatch" style="background:{swatch};"></span>'
+            f'    <div style="min-width:0;">'
+            f'      <div class="tower-name">{name}</div>'
+            f'      {sub_html}'
+            f'    </div>'
+            f'  </div>'
+            f'  <div class="tower-num">{col3}</div>'
+            f'  <div class="tower-prob {col4_cls}">{col4}</div>'
+            f'</div>'
+        )
+    return (
+        f'<div class="timing-tower">'
+        f'  <div class="tower-header">'
+        f'    <span>POS</span><span>CONTENDER</span>'
+        f'    <span style="text-align:right;">{html.escape(col3_header)}</span>'
+        f'    <span style="text-align:right;">{html.escape(col4_header)}</span>'
+        f'  </div>'
+        f'  {"".join(row_htmls)}'
+        f'</div>'
+    )
+
+
+def render_kpi_ledger(items: list[dict]) -> str:
+    """Render a flat horizontal hairline-divided KPI ledger strip."""
+    cells = []
+    for item in items:
+        val_cls = f" {item['cls']}" if item.get("cls") else ""
+        note_html = (
+            f'<div class="kpi-note">{html.escape(str(item["note"]))}</div>'
+            if item.get("note")
+            else ""
+        )
+        cells.append(
+            f'<div class="kpi-cell">'
+            f'  <div class="kpi-label">{html.escape(str(item["label"]))}</div>'
+            f'  <div class="kpi-value{val_cls}">{html.escape(str(item["value"]))}</div>'
+            f'  {note_html}'
+            f'</div>'
+        )
+    return f'<div class="kpi-ledger">{"".join(cells)}</div>'
