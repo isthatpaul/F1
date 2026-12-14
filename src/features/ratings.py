@@ -45,14 +45,9 @@ RACE_FEATURE_COLS = [
     "round_progress",
 ]
 
-# Extended per-race features available PRE-WEEKEND (before Saturday Qualifying)
+# Extended per-race features available PRE-WEEKEND (strictly driver/car x track interactions;
+# raw track-wide constants belong in DNF & simulator variance, not zero-mean pace regression)
 PER_RACE_PRE_WEEKEND_COLS = RACE_FEATURE_COLS + [
-    "circuit_downforce",
-    "circuit_power",
-    "circuit_tyre_deg",
-    "circuit_overtaking_diff",
-    "circuit_typical_stops",
-    "circuit_hist_dnf_rate",
     "team_era_pace",
     "team_sunday_conversion",
     "team_strategy_gain",
@@ -86,8 +81,6 @@ QUALI_FEATURE_COLS = [
     "team_track_fit",
     "driver_exact_track_affinity",
     "team_exact_track_affinity",
-    "circuit_downforce",
-    "circuit_power",
     "combined_pace_prior",
 ]
 
