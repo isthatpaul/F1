@@ -282,13 +282,48 @@ def predict_single_race(
     else:
         start_grids = pre_df["PredictedQualiPos"].tolist()
 
-    # Rebuild full feature table with active grid_z / overtaking physics
+    # Compute Saturday qualifying z-score & teammate delta when post_quali grid/gaps are known
+    if mode == "post_quali":
+        q_z_list = []
+        if quali_gaps and sum(pd.notna(quali_gaps.get(e["Driver"], np.nan)) for e in grid_entries) >= 6:
+            raw_gaps = pd.Series([quali_gaps.get(e["Driver"], np.nan) for e in grid_entries], dtype=float)
+            q_neg = -raw_gaps
+            q_med = q_neg.median()
+            q_mad = (q_neg - q_med).abs().median()
+            q_scale = max(q_mad * 1.4826, 0.35)
+            q_z_s = ((q_neg - q_med) / q_scale).clip(-2.8, 2.8)
+            for idx_e, gpos in enumerate(start_grids):
+                v = q_z_s.iloc[idx_e]
+                q_z_list.append(
+                    float(v)
+                    if pd.notna(v)
+                    else float(((field_size + 1) / 2.0 - min(gpos, field_size)) / (field_size / 3.2))
+                )
+        else:
+            q_z_list = [
+                float(((field_size + 1) / 2.0 - min(gpos, field_size)) / (field_size / 3.2))
+                for gpos in start_grids
+            ]
+        team_q_means: dict[str, list[float]] = {}
+        for entry, qz in zip(grid_entries, q_z_list):
+            team_q_means.setdefault(entry["Team"], []).append(qz)
+        team_q_avg = {t: float(np.mean(vals)) for t, vals in team_q_means.items()}
+    else:
+        q_z_list = [None] * len(grid_entries)
+        team_q_avg = {}
+
+    # Rebuild full feature table with active grid_z / Saturday pace / overtaking physics
     full_rows = []
-    for entry, gpos in zip(grid_entries, start_grids):
+    for entry, gpos, qz in zip(grid_entries, start_grids, q_z_list):
         drv = entry["Driver"]
         team = entry["Team"]
         qgap = (quali_gaps or {}).get(drv)
         is_pit = gpos > field_size
+        q_vs_tm = (
+            float(np.clip(2.0 * (qz - team_q_avg[team]), -2.2, 2.2))
+            if (qz is not None and team in team_q_avg)
+            else None
+        )
         snap = state.snapshot_features(
             driver=drv,
             team=team,
@@ -299,6 +334,8 @@ def predict_single_race(
             circuit_id=circuit_id,
             grid_pos=min(gpos, field_size),
             quali_gap_to_pole=qgap,
+            quali_pace_z_today=qz,
+            quali_vs_teammate_today=q_vs_tm,
             is_pit_lane_start=is_pit,
             field_size=field_size,
         )

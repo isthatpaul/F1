@@ -33,20 +33,20 @@ RACE_FEATURE_COLS = [
     "driver_skill",
     "driver_quali_skill",
     "driver_race_skill",
+    "driver_recent_h2h",
     "driver_form_ewma",
+    "driver_short_form",
     "driver_racecraft",
     "driver_dnf_rate",
     "driver_excess_dnf_rate",
     "driver_circuit_affinity",
-    "driver_experience",
-    "races_with_team",
     "combined_pace_prior",
     "is_reg_reset_year",
     "round_progress",
 ]
 
 # Extended per-race features available PRE-WEEKEND (strictly driver/car x track interactions;
-# raw track-wide constants belong in DNF & simulator variance, not zero-mean pace regression)
+# omits raw experience/tenure shortcuts that bias against young phenoms in fast cars)
 PER_RACE_PRE_WEEKEND_COLS = RACE_FEATURE_COLS + [
     "team_era_pace",
     "team_sunday_conversion",
@@ -62,6 +62,8 @@ PER_RACE_PRE_WEEKEND_COLS = RACE_FEATURE_COLS + [
 PER_RACE_POST_QUALI_COLS = PER_RACE_PRE_WEEKEND_COLS + [
     "grid_z",
     "quali_gap_to_pole",
+    "quali_pace_z_today",
+    "quali_vs_teammate_today",
     "is_pit_lane_start",
     "grid_x_overtaking_diff",
     "pace_over_grid_passable",
@@ -75,9 +77,9 @@ QUALI_FEATURE_COLS = [
     "team_pace_trend",
     "driver_quali_skill",
     "driver_skill",
+    "driver_recent_h2h",
     "driver_form_ewma",
-    "driver_experience",
-    "races_with_team",
+    "driver_short_form",
     "team_track_fit",
     "driver_exact_track_affinity",
     "team_exact_track_affinity",
@@ -118,7 +120,9 @@ class RatingState:
     driver_skill: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_quali_skill: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_race_skill: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    driver_recent_h2h: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_form: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    driver_short_form: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_racecraft: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     driver_dnf_num: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 2.6))
     driver_dnf_den: dict[str, float] = field(default_factory=lambda: defaultdict(lambda: 20.0))
@@ -168,12 +172,17 @@ class RatingState:
             for k in list(self.team_exact_track.keys()):
                 self.team_exact_track[k] *= (0.20 if era_changed else 0.78)
 
-            # Driver skill is persistent across seasons (retains ~94%)
+            # Driver skill regresses modestly to prevent multi-year Elo inflation, and faster
+            # for young drivers (< 45 starts) or on regulation resets so sophomore breakouts adapt quickly
             for d in list(self.driver_skill.keys()):
-                self.driver_skill[d] *= 0.94
-                self.driver_quali_skill[d] *= 0.94
-                self.driver_race_skill[d] *= 0.94
-                self.driver_form[d] *= 0.75
+                is_young = self.driver_starts[d] < 45
+                skill_retain = 0.62 if (is_young or is_reset) else 0.84
+                self.driver_skill[d] *= skill_retain
+                self.driver_quali_skill[d] *= skill_retain
+                self.driver_race_skill[d] *= skill_retain
+                self.driver_recent_h2h[d] *= (0.35 if (is_young or is_reset) else 0.55)
+                self.driver_form[d] *= (0.45 if is_reset else 0.72)
+                self.driver_short_form[d] *= (0.35 if is_reset else 0.60)
                 self.driver_racecraft[d] *= 0.85
             for k in list(self.driver_exact_track.keys()):
                 self.driver_exact_track[k] *= 0.88
@@ -194,6 +203,8 @@ class RatingState:
         circuit_id: str = "",
         grid_pos: float | None = None,
         quali_gap_to_pole: float | None = None,
+        quali_pace_z_today: float | None = None,
+        quali_vs_teammate_today: float | None = None,
         is_pit_lane_start: bool = False,
         field_size: int = 20,
     ) -> dict[str, float]:
@@ -210,15 +221,20 @@ class RatingState:
             d_skill = float(np.clip(0.18 * t_race - 0.12, -0.35, 0.20))
             d_q_skill = d_skill
             d_r_skill = d_skill
+            d_recent_h2h = 0.0
             d_form = t_race * 0.75
+            d_short_form = d_form
         else:
             d_skill = self.driver_skill[driver]
             d_q_skill = self.driver_quali_skill[driver]
             d_r_skill = self.driver_race_skill[driver]
+            d_recent_h2h = self.driver_recent_h2h[driver]
             if self.driver_last_team.get(driver) != team:
                 d_form = t_race + DRIVER_WEIGHT_IN_PACE * d_skill
+                d_short_form = d_form
             else:
                 d_form = self.driver_form[driver]
+                d_short_form = self.driver_short_form[driver]
 
         d_craft = self.driver_racecraft[driver]
         d_dnf = self.driver_dnf_num[driver] / max(self.driver_dnf_den[driver], 1.0)
@@ -226,8 +242,10 @@ class RatingState:
         d_circ = self.driver_circuit_skill[(driver, circuit_type)]
         stint_races = self.driver_team_stint[(driver, team)]
 
+        # Blend persistent skill with fast recent H2H so in-season breakouts reflect immediately
+        eff_driver_skill = 0.65 * d_skill + 0.35 * d_recent_h2h
         car_composite = 0.55 * t_race + 0.45 * t_quali
-        combined_prior = car_composite + DRIVER_WEIGHT_IN_PACE * d_skill
+        combined_prior = car_composite + DRIVER_WEIGHT_IN_PACE * eff_driver_skill
 
         # Circuit engineering DNA & regulation-era car fit
         cprof = get_circuit_profile(circuit_id)
@@ -252,20 +270,23 @@ class RatingState:
         t_exact_track = self.team_exact_track[(team, cid_key)]
         strat_x_deg = (t_sunday_conv + 0.5 * d_sunday_edge) * c_deg
 
-        # Optional post-qualifying grid physics features
+        # Optional post-qualifying grid & Saturday pace telemetry features
         fsize = max(int(field_size), 18)
         if grid_pos is not None and pd.notna(grid_pos):
             grid_z = float(((fsize + 1) / 2.0 - float(grid_pos)) / (fsize / 3.2))
             if quali_gap_to_pole is not None and pd.notna(quali_gap_to_pole):
                 q_gap = float(np.clip(quali_gap_to_pole, 0.0, 6.0))
             else:
-                # Calibrated fallback gap (~0.11% per grid spot behind pole)
                 q_gap = float(np.clip((float(grid_pos) - 1.0) * 0.11, 0.0, 4.5))
+            q_pace_z = float(quali_pace_z_today) if (quali_pace_z_today is not None and pd.notna(quali_pace_z_today)) else grid_z
+            q_vs_tm = float(quali_vs_teammate_today) if (quali_vs_teammate_today is not None and pd.notna(quali_vs_teammate_today)) else 0.0
             grid_x_ovt = grid_z * c_ovt
-            pace_over_grid = (combined_prior - grid_z) * (1.0 - 0.75 * c_ovt)
+            pace_over_grid = (0.5 * combined_prior + 0.5 * q_pace_z - grid_z) * (1.0 - 0.75 * c_ovt)
         else:
             grid_z = 0.0
             q_gap = 1.1
+            q_pace_z = 0.0
+            q_vs_tm = 0.0
             grid_x_ovt = 0.0
             pace_over_grid = 0.0
 
@@ -279,7 +300,9 @@ class RatingState:
             "driver_skill": float(d_skill),
             "driver_quali_skill": float(d_q_skill),
             "driver_race_skill": float(d_r_skill),
+            "driver_recent_h2h": float(d_recent_h2h),
             "driver_form_ewma": float(d_form),
+            "driver_short_form": float(d_short_form),
             "driver_racecraft": float(d_craft),
             "driver_dnf_rate": float(d_dnf),
             "driver_excess_dnf_rate": float(d_excess_dnf),
@@ -307,6 +330,8 @@ class RatingState:
             # Post-qualifying features
             "grid_z": float(grid_z),
             "quali_gap_to_pole": float(q_gap),
+            "quali_pace_z_today": float(q_pace_z),
+            "quali_vs_teammate_today": float(q_vs_tm),
             "is_pit_lane_start": 1.0 if is_pit_lane_start else 0.0,
             "grid_x_overtaking_diff": float(grid_x_ovt),
             "pace_over_grid_passable": float(pace_over_grid),
@@ -431,8 +456,9 @@ class RatingState:
                 a, b = rows[0], rows[1]
                 da, db = a["Driver"], b["Driver"]
 
-                lr_a = 0.22 if self.driver_starts[da] < 15 else 0.10
-                lr_b = 0.22 if self.driver_starts[db] < 15 else 0.10
+                # Young drivers (< 45 starts) or early reg-reset rounds adapt much faster
+                lr_a = 0.28 if (self.driver_starts[da] < 45 or is_reset_early) else 0.14
+                lr_b = 0.28 if (self.driver_starts[db] < 45 or is_reset_early) else 0.14
 
                 obs_q_diff = float(np.clip(a["quali_z"] - b["quali_z"], -2.2, 2.2))
                 exp_q_diff = self.driver_quali_skill[da] - self.driver_quali_skill[db]
@@ -440,27 +466,42 @@ class RatingState:
                 self.driver_quali_skill[da] += lr_a * err_q
                 self.driver_quali_skill[db] -= lr_b * err_q
 
+                h2h_obs_a = 0.45 * obs_q_diff
                 if not bool(a["IsDNF"]) and not bool(b["IsDNF"]):
                     obs_r_diff = float(np.clip(a["race_z"] - b["race_z"], -2.2, 2.2))
                     exp_r_diff = self.driver_race_skill[da] - self.driver_race_skill[db]
                     err_r = obs_r_diff - exp_r_diff
                     self.driver_race_skill[da] += lr_a * err_r
                     self.driver_race_skill[db] -= lr_b * err_r
+                    h2h_obs_a += 0.55 * obs_r_diff
+                else:
+                    h2h_obs_a = obs_q_diff
+
+                # Fast 3-5 race teammate momentum tracker (detects sudden breakouts like Antonelli 2026)
+                alpha_h2h = 0.48 if (self.driver_starts[da] < 45 or is_reset_early) else 0.34
+                self.driver_recent_h2h[da] = float(
+                    np.clip((1.0 - alpha_h2h) * self.driver_recent_h2h[da] + alpha_h2h * h2h_obs_a, -2.0, 2.0)
+                )
+                self.driver_recent_h2h[db] = float(
+                    np.clip((1.0 - alpha_h2h) * self.driver_recent_h2h[db] - alpha_h2h * h2h_obs_a, -2.0, 2.0)
+                )
 
             for row in rows:
                 drv = row["Driver"]
                 is_dnf = bool(row["IsDNF"])
                 is_pit = bool(row.get("IsPitLaneStart", False))
 
-                self.driver_quali_skill[drv] = float(np.clip(self.driver_quali_skill[drv], -2.5, 2.5))
-                self.driver_race_skill[drv] = float(np.clip(self.driver_race_skill[drv], -2.5, 2.5))
+                self.driver_quali_skill[drv] = float(np.clip(self.driver_quali_skill[drv], -2.0, 2.0))
+                self.driver_race_skill[drv] = float(np.clip(self.driver_race_skill[drv], -2.0, 2.0))
                 self.driver_skill[drv] = float(
                     0.45 * self.driver_quali_skill[drv] + 0.55 * self.driver_race_skill[drv]
                 )
 
-                lr_form = 0.36 if self.driver_starts[drv] < 8 else 0.22
+                lr_form = 0.46 if (self.driver_starts[drv] < 10 or is_reset_early) else 0.26
+                lr_short = 0.62 if is_reset_early else 0.45
                 if not is_dnf:
                     self.driver_form[drv] = (1.0 - lr_form) * self.driver_form[drv] + lr_form * float(row["race_z"])
+                    self.driver_short_form[drv] = (1.0 - lr_short) * self.driver_short_form[drv] + lr_short * float(row["race_z"])
                     exp_perf = self.team_race_pace[team] + DRIVER_WEIGHT_IN_PACE * self.driver_skill[drv]
                     circ_res = float(np.clip(float(row["race_z"]) - exp_perf, -1.8, 1.8))
                     self.driver_circuit_skill[(drv, circuit_type)] = (
@@ -518,11 +559,39 @@ def build_chronological_race_features(
         total_rounds = int(rounds_per_year.get(year_int, 24))
         field_size = max(int(race_df["FieldSize"].iloc[0]), len(race_df), 18)
 
+        # Compute Saturday Qualifying standardized pace & teammate delta (strictly Saturday-night telemetry)
+        if race_df["QualiPctGapToPole"].notna().sum() >= 6:
+            q_neg = -race_df["QualiPctGapToPole"]
+            q_med = q_neg.median()
+            q_mad = (q_neg - q_med).abs().median()
+            q_scale = max(q_mad * 1.4826, 0.35)
+            q_z_series = ((q_neg - q_med) / q_scale).clip(-2.8, 2.8)
+        else:
+            q_pos_s = race_df["QualiPosition"].fillna(field_size)
+            q_z_series = ((field_size + 1) / 2.0 - q_pos_s) / (field_size / 3.2)
+
+        q_z_map = {}
+        for idx_r, row in race_df.iterrows():
+            val = q_z_series.loc[idx_r]
+            if pd.isna(val):
+                qp = float(row["QualiPosition"]) if pd.notna(row["QualiPosition"]) else float(field_size)
+                val = ((field_size + 1) / 2.0 - qp) / (field_size / 3.2)
+            q_z_map[row["Driver"]] = float(val)
+
+        team_q_mean = {}
+        for t_name, t_grp in race_df.groupby("Team"):
+            team_q_mean[t_name] = float(np.mean([q_z_map[d] for d in t_grp["Driver"]]))
+
         # Step 1: Extract strictly PRE-RACE features for every entrant
         for _, row in race_df.iterrows():
+            drv_name = row["Driver"]
+            tm_name = row["Team"]
+            q_pace_today = q_z_map[drv_name]
+            q_vs_tm_today = float(np.clip(2.0 * (q_pace_today - team_q_mean[tm_name]), -2.2, 2.2))
+
             feats = state.snapshot_features(
-                driver=row["Driver"],
-                team=row["Team"],
+                driver=drv_name,
+                team=tm_name,
                 circuit_type=row["CircuitType"],
                 year=year_int,
                 round_num=rnd_int,
@@ -530,6 +599,8 @@ def build_chronological_race_features(
                 circuit_id=row["CircuitId"],
                 grid_pos=row["GridPosition"],
                 quali_gap_to_pole=row.get("QualiPctGapToPole"),
+                quali_pace_z_today=q_pace_today,
+                quali_vs_teammate_today=q_vs_tm_today,
                 is_pit_lane_start=bool(row.get("IsPitLaneStart", False)),
                 field_size=field_size,
             )
