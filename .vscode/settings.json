@@ -3,5 +3,19 @@
   "python.formatting.provider": "black",
   "editor.formatOnSave": true,
   "python.linting.enabled": true,
-  "python.analysis.typeCheckingMode": "basic"
+  "python.analysis.typeCheckingMode": "basic",
+  "files.exclude": {
+    "**/.git": true,
+    "**/.gitignore": true,
+    "**/.devcontainer": true,
+    "**/.streamlit": true,
+    "**/.vscode": true,
+    "**/.impeccable.md": true,
+    "**/__pycache__": true,
+    "**/*.pyc": true,
+    "**/.pytest_cache": true,
+    "**/.venv": true,
+    "**/cache": true,
+    "design-system": true
+  }
 }
