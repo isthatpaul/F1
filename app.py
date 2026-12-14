@@ -252,7 +252,7 @@ if page == "2027 Championship Forecast":
             )
             _apply_telemetry_axes(fig_pts, x_title="Expected Championship Points (24 GPs + 10 Sprints)")
             fig_pts.update_xaxes(range=[0, max(plot_df["PointsP90"].max() * 1.24, 480)])
-            st.plotly_chart(fig_pts, use_container_width=True)
+            st.plotly_chart(fig_pts, width="stretch")
 
         with col_right:
             prob_df = drv_2027[drv_2027["Top3Probability"] >= 1.0].head(10).iloc[::-1]
@@ -289,7 +289,7 @@ if page == "2027 Championship Forecast":
             )
             _apply_telemetry_axes(fig_prob, x_title="Probability (%)")
             fig_prob.update_xaxes(range=[0, 112])
-            st.plotly_chart(fig_prob, use_container_width=True)
+            st.plotly_chart(fig_prob, width="stretch")
 
         st.subheader("Full 2027 Drivers' Standings Table")
         tbl = drv_2027.copy()
@@ -313,7 +313,7 @@ if page == "2027 Championship Forecast":
         out_tbl = tbl[list(display_cols.keys())].rename(columns=display_cols)
         for col_name in ("Exp. Pts", "Title %", "Top-3 %", "Exp. Wins", "Exp. Podiums"):
             out_tbl[col_name] = out_tbl[col_name].round(1)
-        st.dataframe(out_tbl, use_container_width=True, hide_index=True)
+        st.dataframe(out_tbl, width="stretch", hide_index=True)
 
     else:
         top3_c = cons_2027.head(3)
@@ -366,11 +366,11 @@ if page == "2027 Championship Forecast":
         fig_c.update_layout(title="2027 Constructors' Championship Projection (P10–P90 Band)", height=500)
         _apply_telemetry_axes(fig_c, x_title="Expected Constructor Points")
         fig_c.update_xaxes(range=[0, cons_2027["PointsP90"].max() * 1.25])
-        st.plotly_chart(fig_c, use_container_width=True)
+        st.plotly_chart(fig_c, width="stretch")
 
         st.dataframe(
             cons_2027.round({"ExpectedPoints": 1, "PointsP10": 0, "PointsP50": 0, "PointsP90": 0, "WinProbability": 1, "ExpectedWins": 1}),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -464,7 +464,7 @@ elif page == "2026 Dynamic Backtest":
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0),
         )
         _apply_telemetry_axes(fig_traj, x_title="Completed 2026 Rounds", y_title="Title Win Probability (%)")
-        st.plotly_chart(fig_traj, use_container_width=True)
+        st.plotly_chart(fig_traj, width="stretch")
 
         # Forecast vs Actual Comparison at Selected Checkpoint
         comp_df = valid_cp.sort_values("Actual2026Points", ascending=False).head(12)
@@ -499,7 +499,7 @@ elif page == "2026 Dynamic Backtest":
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
         )
         _apply_telemetry_axes(fig_comp, x_title="Driver", y_title="Season Points")
-        st.plotly_chart(fig_comp, use_container_width=True)
+        st.plotly_chart(fig_comp, width="stretch")
 
         st.subheader(f"Checkpoint R{selected_cp} Standings Comparison")
         show_cp = valid_cp[
@@ -518,7 +518,7 @@ elif page == "2026 Dynamic Backtest":
         show_cp["Error (Pred - Actual)"] = (show_cp["ExpectedPoints"] - show_cp["Actual2026Points"]).round(1)
         st.dataframe(
             show_cp.round({"ExpectedPoints": 1, "PointsP10": 0, "PointsP90": 0, "WinProbability": 1}),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -585,7 +585,7 @@ elif page == "Driver Skill vs Car Pace":
             x_title="Constructor Car Pace Rating (z-score, higher = faster car)",
             y_title="Driver Skill Rating (teammate-adjusted, higher = stronger)",
         )
-        st.plotly_chart(fig_quad, use_container_width=True)
+        st.plotly_chart(fig_quad, width="stretch")
 
     with col_teams:
         cr_plot = cons_ratings.iloc[::-1].copy()
@@ -615,17 +615,17 @@ elif page == "Driver Skill vs Car Pace":
             legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1.0),
         )
         _apply_telemetry_axes(fig_team_pace, x_title="Standardized Pace Score (z)")
-        st.plotly_chart(fig_team_pace, use_container_width=True)
+        st.plotly_chart(fig_team_pace, width="stretch")
 
     st.subheader("Driver & Constructor Rating Telemetry Tables")
     t1, t2 = st.columns(2)
     with t1:
-        st.dataframe(drv_ratings, use_container_width=True, hide_index=True)
+        st.dataframe(drv_ratings, width="stretch", hide_index=True)
     with t2:
         cr_disp = cons_ratings.copy()
         cr_disp["TeamDNFRate"] = (cr_disp["TeamDNFRate"] * 100).round(1)
         cr_disp = cr_disp.rename(columns={"TeamDNFRate": "Team DNF %"})
-        st.dataframe(cr_disp, use_container_width=True, hide_index=True)
+        st.dataframe(cr_disp, width="stretch", hide_index=True)
 
 
 # ===========================================================================
@@ -752,7 +752,7 @@ elif page == "Interactive What-If Lab":
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
     )
     _apply_telemetry_axes(fig_sim, x_title="Championship Win Probability (%)")
-    st.plotly_chart(fig_sim, use_container_width=True)
+    st.plotly_chart(fig_sim, width="stretch")
 
     st.dataframe(
         merged_delta[
@@ -766,7 +766,7 @@ elif page == "Interactive What-If Lab":
                 "WinProbDelta",
             ]
         ].round(1),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -836,7 +836,7 @@ elif page == "Walk-Forward Validation":
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
         )
         _apply_telemetry_axes(fig_wf, x_title="Holdout Season (2022 & 2026 = Major Reg Reset)", y_title="Mean Absolute Error (pts)")
-        st.plotly_chart(fig_wf, use_container_width=True)
+        st.plotly_chart(fig_wf, width="stretch")
 
     with col_fi:
         fi_plot = feat_imp.head(12).iloc[::-1]
@@ -857,7 +857,7 @@ elif page == "Walk-Forward Validation":
             height=430,
         )
         _apply_telemetry_axes(fig_fi, x_title="Mean R2 Decrease When Shuffled")
-        st.plotly_chart(fig_fi, use_container_width=True)
+        st.plotly_chart(fig_fi, width="stretch")
 
     st.subheader("Season-by-Season Walk-Forward Audit Table")
-    st.dataframe(wf_val, use_container_width=True, hide_index=True)
+    st.dataframe(wf_val, width="stretch", hide_index=True)

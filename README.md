@@ -150,7 +150,7 @@ python src/visualization/visualize.py
 python -m unittest discover -s tests -v
 
 # 5. Launch the telemetry dashboard
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 ---
