@@ -220,6 +220,62 @@ class TestF1PipelineIntegrity(unittest.TestCase):
         self.assertGreater(ferrari_boost, ferrari_base + 40.0)
         self.assertAlmostEqual(base_d["WinProbability"].sum(), 100.0, places=3)
 
+    def test_per_race_predictor_physics_and_circuit_dna(self):
+        """Verify per-race overtaking physics (Monaco vs Spa), wet weather DNF lift, and 2027 circuits."""
+        from src.models.predict import build_2027_rating_state
+        from src.models.race_predictor import load_per_race_model, predict_single_race
+        from src.utils.config import (
+            CALENDAR_2027,
+            CIRCUIT_PROFILES,
+            FORECAST_YEAR,
+            GRID_2027,
+            MODELS_DIR,
+            PREDICTIONS_DIR,
+            PROCESSED_DIR,
+        )
+
+        # Every 2027 calendar circuit must have a dedicated engineering profile
+        for rnd in CALENDAR_2027:
+            self.assertIn(rnd["CircuitId"], CIRCUIT_PROFILES, f"Missing circuit DNA for {rnd['CircuitId']}")
+
+        summary_path = PREDICTIONS_DIR / "per_race_backtest_summary.csv"
+        self.assertTrue(summary_path.exists())
+        summary_df = pd.read_csv(summary_path)
+        self.assertEqual(len(summary_df), 2)
+        # Post-Qualifying accuracy must outperform Pre-Weekend on strict out-of-time MAE
+        pre_mae = float(summary_df.loc[summary_df["Mode"].str.contains("Pre-Weekend"), "PosMAE"].iloc[0])
+        post_mae = float(summary_df.loc[summary_df["Mode"].str.contains("Post-Qualifying"), "PosMAE"].iloc[0])
+        self.assertLess(post_mae, pre_mae)
+
+        raw_df = pd.read_csv(PROCESSED_DIR / "race_results_2018_2026.csv")
+        state_2027, _ = build_2027_rating_state(raw_df)
+        bundle = load_per_race_model(MODELS_DIR / "per_race_model.pkl")
+
+        # Physics check 1: Back-of-grid penalty (P16) traps Verstappen worse at Monaco than at Spa
+        penalty_grid = {g["Driver"]: i + 1 for i, g in enumerate(GRID_2027)}
+        penalty_grid["Max Verstappen"] = 16
+        monaco_pred, _ = predict_single_race(
+            bundle, state_2027, GRID_2027, "monaco", FORECAST_YEAR, 8, mode="post_quali",
+            custom_grid=penalty_grid, n_sims=2000, seed=42
+        )
+        spa_pred, _ = predict_single_race(
+            bundle, state_2027, GRID_2027, "spa", FORECAST_YEAR, 12, mode="post_quali",
+            custom_grid=penalty_grid, n_sims=2000, seed=42
+        )
+        ver_monaco_exp = float(monaco_pred.loc[monaco_pred["Driver"] == "Max Verstappen", "ExpectedFinish"].iloc[0])
+        ver_spa_exp = float(spa_pred.loc[spa_pred["Driver"] == "Max Verstappen", "ExpectedFinish"].iloc[0])
+        self.assertGreater(ver_monaco_exp, ver_spa_exp)
+
+        # Physics check 2: Wet weather increases DNF risk and probabilities sum properly
+        dry_pred, _ = predict_single_race(
+            bundle, state_2027, GRID_2027, "silverstone", FORECAST_YEAR, 11, weather="Dry", n_sims=2000, seed=7
+        )
+        wet_pred, _ = predict_single_race(
+            bundle, state_2027, GRID_2027, "silverstone", FORECAST_YEAR, 11, weather="Wet", n_sims=2000, seed=7
+        )
+        self.assertGreater(wet_pred["DNFProb"].mean(), dry_pred["DNFProb"].mean())
+        self.assertAlmostEqual(dry_pred["WinProb"].sum(), 100.0, places=1)
+
 
 if __name__ == "__main__":
     unittest.main()

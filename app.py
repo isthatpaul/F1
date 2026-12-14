@@ -17,6 +17,12 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.models.predict import build_2027_rating_state, predict_2027_championship
+from src.models.race_predictor import (
+    fit_per_race_models,
+    load_per_race_model,
+    predict_single_race,
+    replay_state_before_race,
+)
 from src.models.train_model import fit_race_ensemble, load_model
 from src.ui.styles import (
     DASHBOARD_CSS,
@@ -27,6 +33,9 @@ from src.ui.styles import (
     render_timing_tower,
 )
 from src.utils.config import (
+    CALENDAR_2027,
+    FORECAST_YEAR,
+    GRID_2027,
     MODELS_DIR,
     PREDICTIONS_DIR,
     PROCESSED_DIR,
@@ -60,6 +69,8 @@ SHORT_TEAM = {
 FEATURE_LABELS = {
     "combined_pace_prior": "Car + Driver Prior",
     "driver_form_ewma": "Recent Driver Form",
+    "driver_short_form": "3-Race Driver Form",
+    "driver_recent_h2h": "Recent Teammate H2H",
     "team_quali_pace": "Car Quali Pace",
     "team_race_pace": "Car Race Pace",
     "team_recent_pts_per_car": "Team Pts / Car",
@@ -187,10 +198,36 @@ def load_forecast_resources():
     return model, state_2027, prev_pts
 
 
+@st.cache_resource
+def load_per_race_resources():
+    raw_df = pd.read_csv(PROCESSED_DIR / "race_results_2018_2026.csv")
+    state_2027, _ = build_2027_rating_state(raw_df)
+    model_path = MODELS_DIR / "per_race_model.pkl"
+    try:
+        if model_path.exists():
+            bundle = load_per_race_model(model_path)
+        else:
+            raise FileNotFoundError("Per-race model bundle missing; fitting on demand.")
+    except Exception:
+        race_feats = pd.read_csv(PROCESSED_DIR / "race_features.csv")
+        bundle = fit_per_race_models(race_feats[race_feats["Year"] >= 2019].copy())
+    return bundle, state_2027, raw_df
+
+
+@st.cache_resource
+def load_pre2026_per_race_bundle():
+    """Lazy-loaded strictly out-of-time 2019-2025 model used only for 2026 GP Replays."""
+    race_feats = pd.read_csv(PROCESSED_DIR / "race_features.csv")
+    return fit_per_race_models(
+        race_feats[(race_feats["Year"] >= 2019) & (race_feats["Year"] <= 2025)].copy()
+    )
+
+
 drv_2027 = load_csv(str(PREDICTIONS_DIR / "2027_championship_predictions.csv"))
 cons_2027 = load_csv(str(PREDICTIONS_DIR / "2027_constructor_predictions.csv"))
 backtest_2026 = load_csv(str(PREDICTIONS_DIR / "2026_backtest_evolution.csv"))
 wf_val = load_csv(str(PREDICTIONS_DIR / "walk_forward_validation.csv"))
+per_race_summary = load_csv(str(PREDICTIONS_DIR / "per_race_backtest_summary.csv"))
 drv_ratings = load_csv(str(PROCESSED_DIR / "driver_ratings.csv"))
 cons_ratings = load_csv(str(PROCESSED_DIR / "constructor_ratings.csv"))
 metrics_df = load_csv(str(MODELS_DIR / "model_metrics.csv"))
@@ -223,6 +260,7 @@ st.sidebar.markdown(
 
 NAV_PAGES = [
     "2027 Forecast",
+    "Race Predictor",
     "2026 Backtest",
     "Driver vs. Car",
     "What-If Lab",
@@ -580,6 +618,433 @@ if page == "2027 Forecast":
                 "ExpectedWins": st.column_config.NumberColumn("Wins", format="%.1f"),
             },
         )
+
+
+# ===========================================================================
+# VIEW 1B: PER-RACE GRAND PRIX PREDICTOR
+# ===========================================================================
+elif page == "Race Predictor":
+    st.markdown(
+        render_masthead(
+            ["PER-RACE GRAND PRIX PREDICTOR", "CIRCUIT DNA", "CURRENT-REG CAR FIT", "STRATEGY & GRID PHYSICS"],
+            "Grand Prix Race Weekend Predictor",
+            "Predict any 2027 Grand Prix or audit real 2026 races out-of-time — combining track downforce/power/tyre-deg DNA, current-regulation car fit, Sunday strategy conversion, starting grid overtaking physics, and weather chaos.",
+            highlight_first=True,
+        ),
+        unsafe_allow_html=True,
+    )
+
+    bundle_2027, state_2027, raw_df = load_per_race_resources()
+
+    sim_scope = st.segmented_control(
+        "Scope",
+        options=["2027 Race Simulator", "2026 GP Replay (Out-of-Time)"],
+        default="2027 Race Simulator",
+        label_visibility="collapsed",
+    )
+    if sim_scope is None:
+        sim_scope = "2027 Race Simulator"
+
+    if sim_scope == "2027 Race Simulator":
+        race_options = [
+            f"R{r['Round']:02d} · {r['Race']}" + (" · Sprint" if r["HasSprint"] else "")
+            for r in CALENDAR_2027
+        ]
+        r_sel1, r_sel2 = st.columns([1.45, 1.0])
+        with r_sel1:
+            chosen_idx = st.selectbox(
+                "Grand Prix (2027 Calendar)",
+                options=range(len(CALENDAR_2027)),
+                format_func=lambda i: race_options[i],
+            )
+        with r_sel2:
+            mode_label = st.selectbox(
+                "Forecast Stage",
+                options=["Pre-Weekend (No Grid)", "Post-Qualifying (Custom Grid)"],
+            )
+        r_sel3, r_sel4 = st.columns([1.0, 1.0])
+        with r_sel3:
+            weather = st.selectbox("Weather", options=["Dry", "Mixed", "Wet"])
+        with r_sel4:
+            strat_chaos = st.selectbox(
+                "Strategy / Chaos",
+                options=["Standard", "Undercut Battle", "Safety Car Chaos"],
+            )
+
+        race_meta = CALENDAR_2027[chosen_idx]
+        mode_key = "post_quali" if "Post-Qualifying" in mode_label else "pre_weekend"
+
+        # Base preview to get default predicted qualifying grid for custom grid overrides
+        base_pred, _ = predict_single_race(
+            bundle=bundle_2027,
+            state=state_2027,
+            grid_entries=GRID_2027,
+            circuit_id=race_meta["CircuitId"],
+            year=FORECAST_YEAR,
+            round_num=race_meta["Round"],
+            mode="pre_weekend",
+            n_sims=1000,
+            seed=2027 + race_meta["Round"],
+        )
+
+        custom_grid_map: dict[str, int] | None = None
+        if mode_key == "post_quali":
+            with st.expander("Customize Starting Grid (Apply Penalties or Qualifying Upsets)", expanded=True):
+                st.caption(
+                    "Pre-filled with our predicted Saturday Qualifying order. Adjust any top contender's starting grid slot "
+                    "to see how track overtaking physics shifts their race win probability."
+                )
+                default_q = base_pred.sort_values("PredictedQualiPos")
+                top_q_drivers = default_q.head(10)["Driver"].tolist()
+                custom_grid_map = dict(zip(default_q["Driver"], default_q["PredictedQualiPos"]))
+                gcols = st.columns(5)
+                for idx_g, drv in enumerate(top_q_drivers):
+                    with gcols[idx_g % 5]:
+                        custom_grid_map[drv] = int(
+                            st.number_input(
+                                drv.split()[-1],
+                                min_value=1,
+                                max_value=22,
+                                value=int(custom_grid_map[drv]),
+                                step=1,
+                                key=f"grid_{race_meta['CircuitId']}_{drv}",
+                            )
+                        )
+
+        race_pred, brief = predict_single_race(
+            bundle=bundle_2027,
+            state=state_2027,
+            grid_entries=GRID_2027,
+            circuit_id=race_meta["CircuitId"],
+            year=FORECAST_YEAR,
+            round_num=race_meta["Round"],
+            mode=mode_key,
+            custom_grid=custom_grid_map,
+            weather=weather,
+            strategy_chaos=strat_chaos,
+            n_sims=8000,
+            seed=2027 + race_meta["Round"],
+        )
+
+        # 4-Column Circuit Engineering DNA Ledger (concise values -> zero ellipsis)
+        stops_short = (
+            "1-Stop"
+            if brief["typical_stops"] <= 1.25
+            else ("1–2 Stop" if brief["typical_stops"] <= 1.75 else "2-Stop")
+        )
+        st.markdown(
+            render_kpi_ledger(
+                [
+                    {
+                        "label": "Circuit DNA",
+                        "value": f"DF {brief['downforce']:.0%}",
+                        "note": f"{brief['circuit_label']} · PWR {brief['power']:.0%}",
+                    },
+                    {
+                        "label": "Pit Strategy",
+                        "value": stops_short,
+                        "note": f"Tyre stress {brief['tyre_deg']:.0%} · {weather}",
+                    },
+                    {
+                        "label": "Overtaking",
+                        "value": f"{brief['overtaking_diff']:.0%} lock",
+                        "note": brief["overtaking_label"],
+                    },
+                    {
+                        "label": "Attrition",
+                        "value": f"{brief['hist_dnf_pct']:.1f}% DNF",
+                        "note": f"2018–2026 avg · {strat_chaos}",
+                    },
+                ]
+            ),
+            unsafe_allow_html=True,
+        )
+
+        win_row = race_pred.iloc[0]
+        p2_row = race_pred.iloc[1]
+        best_fit = race_pred.sort_values("TrackFitEdge", ascending=False).iloc[0]
+
+        h_l, h_r = st.columns([1.15, 1.05], gap="medium")
+        with h_l:
+            st.markdown(
+                render_champion_feature(
+                    kicker=f"PROJECTED WINNER · R{race_meta['Round']:02d}",
+                    entity_name=win_row["Driver"],
+                    team_name=win_row["Team"],
+                    swatch_hex=TEAM_COLORS.get(win_row["Team"], "#E10600"),
+                    expected_pts=win_row["ExpectedPoints"],
+                    p10=win_row["FinishP10"],
+                    p90=win_row["FinishP90"],
+                    win_prob=win_row["WinProb"],
+                    secondary_label="Podium Odds",
+                    secondary_value=f"{win_row['PodiumProb']:.1f}%",
+                    secondary_sub=f"Grid P{int(win_row['StartGrid'])}",
+                    fig1_sub=f"Finish P{win_row['FinishP10']:.0f}–P{win_row['FinishP90']:.0f}",
+                    fig2_label="Win Odds",
+                    fig2_sub="8k race sims",
+                    note=(
+                        f"{win_row['Driver']} edges {p2_row['Driver']} ({p2_row['WinProb']:.1f}% win odds) in "
+                        f"8,000 {weather.lower()} race simulations. At {race_meta['Race']} ({brief['strategy_label']}), "
+                        f"strongest current-reg track-fit edge belongs to {best_fit['Driver']} ({best_fit['Team']})."
+                    ),
+                ),
+                unsafe_allow_html=True,
+            )
+        with h_r:
+            rt_rows = [
+                {
+                    "swatch": TEAM_COLORS.get(r["Team"], "#6E7582"),
+                    "name": r["Driver"],
+                    "sub": f"{SHORT_TEAM.get(r['Team'], r['Team'])} · Grid P{int(r['StartGrid'])}",
+                    "col3": f"P{r['ExpectedFinish']:.1f}",
+                    "col4": f"{r['WinProb']:.1f}%",
+                    "col4_cls": "pos" if i == 0 else "",
+                }
+                for i, (_, r) in enumerate(race_pred.head(6).iterrows())
+            ]
+            st.markdown(
+                render_timing_tower(rt_rows, col3_header="EXP POS", col4_header="WIN %"),
+                unsafe_allow_html=True,
+            )
+
+        st.markdown(
+            render_section_head(
+                f"{race_meta['Race']} — Win & Podium Probabilities (Top 10)",
+                f"8,000 SIMS · MODE: {mode_key.upper()} · {weather.upper()} · {strat_chaos.upper()}",
+            ),
+            unsafe_allow_html=True,
+        )
+        rp_plot = race_pred.head(10).iloc[::-1]
+        fig_rp = go.Figure()
+        fig_rp.add_trace(
+            go.Bar(
+                name="Win %",
+                y=rp_plot["Driver"],
+                x=rp_plot["WinProb"],
+                orientation="h",
+                marker=dict(color="#E10600"),
+                text=[f"{v:.1f}%" for v in rp_plot["WinProb"]],
+                textposition="outside",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10.5, color=INK_PRIMARY),
+            )
+        )
+        fig_rp.add_trace(
+            go.Bar(
+                name="Podium %",
+                y=rp_plot["Driver"],
+                x=rp_plot["PodiumProb"],
+                orientation="h",
+                marker=dict(color="#4B5563"),
+                text=[f"{v:.0f}%" for v in rp_plot["PodiumProb"]],
+                textposition="outside",
+                textfont=dict(family="IBM Plex Mono, monospace", size=10, color=INK_SECONDARY),
+            )
+        )
+        fig_rp.update_layout(
+            barmode="group",
+            height=390,
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+        )
+        style_figure(fig_rp, x_title="Simulated Probability (%)")
+        fig_rp.update_xaxes(range=[0, min(115, max(rp_plot["PodiumProb"].max() * 1.24, 55))])
+        st.plotly_chart(fig_rp, width="stretch")
+
+        st.markdown(
+            render_section_head("Full 22-Driver Race Projection Timing Sheet", "SORTED BY EXPECTED RACE POINTS"),
+            unsafe_allow_html=True,
+        )
+        rp_tbl = race_pred[
+            [
+                "PredictedFinish",
+                "StartGrid",
+                "Driver",
+                "Team",
+                "WinProb",
+                "PodiumProb",
+                "Top10Prob",
+                "DNFProb",
+                "ExpectedFinish",
+                "ExpectedPoints",
+                "TrackFitEdge",
+                "StrategyEdge",
+            ]
+        ].round(
+            {
+                "WinProb": 1,
+                "PodiumProb": 1,
+                "Top10Prob": 1,
+                "DNFProb": 1,
+                "ExpectedFinish": 1,
+                "ExpectedPoints": 1,
+                "TrackFitEdge": 2,
+                "StrategyEdge": 2,
+            }
+        )
+        st.dataframe(
+            rp_tbl,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "PredictedFinish": st.column_config.NumberColumn("Pred", format="%02d", width="small"),
+                "StartGrid": st.column_config.NumberColumn("Grid", format="P%d", width="small"),
+                "WinProb": st.column_config.ProgressColumn("Win %", format="%.1f%%", min_value=0, max_value=60),
+                "PodiumProb": st.column_config.NumberColumn("Pod %", format="%.1f%%"),
+                "Top10Prob": st.column_config.NumberColumn("Top-10", format="%.0f%%"),
+                "DNFProb": st.column_config.NumberColumn("DNF %", format="%.1f%%"),
+                "ExpectedFinish": st.column_config.NumberColumn("Exp Pos", format="%.1f"),
+                "ExpectedPoints": st.column_config.NumberColumn("Exp Pts", format="%.1f"),
+                "TrackFitEdge": st.column_config.NumberColumn("Track Fit", format="%+.2f"),
+                "StrategyEdge": st.column_config.NumberColumn("Strat Edge", format="%+.2f"),
+            },
+        )
+
+    else:
+        # 2026 Grand Prix Out-of-Time Replay (strictly trained on 2019-2025!)
+        bundle_pre2026 = load_pre2026_per_race_bundle()
+        s26 = raw_df[raw_df["Year"] == 2026].copy()
+        races_2026 = (
+            s26[["Round", "Race", "CircuitId"]]
+            .drop_duplicates(subset=["Round"])
+            .sort_values("Round")
+            .reset_index(drop=True)
+        )
+        rc1, rc2 = st.columns([2, 1.3])
+        with rc1:
+            sel_r_idx = st.selectbox(
+                "Select 2026 Grand Prix to Replay",
+                options=range(len(races_2026)),
+                index=min(7, len(races_2026) - 1),
+                format_func=lambda i: f"R{int(races_2026.iloc[i]['Round']):02d} · {races_2026.iloc[i]['Race']}",
+            )
+        with rc2:
+            replay_mode = st.selectbox(
+                "Information Available",
+                options=["Post-Qualifying (Real 2026 Grid)", "Pre-Weekend (No Grid)"],
+            )
+
+        rmeta = races_2026.iloc[sel_r_idx]
+        rnd_i = int(rmeta["Round"])
+        race_actual = s26[s26["Round"] == rnd_i].sort_values("Position").reset_index(drop=True)
+        pre_state = replay_state_before_race(raw_df, 2026, rnd_i)
+
+        grid_entries_26 = race_actual[["Driver", "Team"]].to_dict("records")
+        actual_grid_map = dict(zip(race_actual["Driver"], race_actual["GridPosition"].astype(int)))
+        actual_qgap_map = dict(zip(race_actual["Driver"], race_actual["QualiPctGapToPole"]))
+        mode_k = "post_quali" if "Post-Qualifying" in replay_mode else "pre_weekend"
+
+        rep_pred, rep_brief = predict_single_race(
+            bundle=bundle_pre2026,
+            state=pre_state,
+            grid_entries=grid_entries_26,
+            circuit_id=str(rmeta["CircuitId"]),
+            year=2026,
+            round_num=rnd_i,
+            total_rounds=int(races_2026["Round"].max()),
+            mode=mode_k,
+            custom_grid=actual_grid_map if mode_k == "post_quali" else None,
+            quali_gaps=actual_qgap_map if mode_k == "post_quali" else None,
+            n_sims=5000,
+            seed=202600 + rnd_i,
+        )
+
+        comp = rep_pred.merge(
+            race_actual[["Driver", "Position", "GridPosition", "Points", "Status", "IsDNF"]],
+            on="Driver",
+            how="left",
+        )
+        fin_c = comp[~comp["IsDNF"].astype(bool)]
+        mae_gp = float(mean_absolute_error(fin_c["Position"], fin_c["PredictedFinish"]))
+        actual_winner = race_actual.iloc[0]["Driver"]
+        pred_winner = comp.iloc[0]["Driver"]
+        pod_hits = len(set(race_actual.head(3)["Driver"]) & set(comp.head(3)["Driver"]))
+        top10_hits = len(set(race_actual.head(10)["Driver"]) & set(comp.head(10)["Driver"]))
+
+        st.markdown(
+            render_kpi_ledger(
+                [
+                    {
+                        "label": "Predicted Winner",
+                        "value": pred_winner.split()[-1],
+                        "note": f"Actual: {actual_winner}",
+                        "cls": "positive" if pred_winner == actual_winner else "",
+                    },
+                    {
+                        "label": "Podium Overlap",
+                        "value": f"{pod_hits} / 3",
+                        "note": f"Winner Win%: {float(comp.loc[comp['Driver']==actual_winner, 'WinProb'].iloc[0]):.1f}%",
+                        "cls": "positive" if pod_hits >= 2 else "",
+                    },
+                    {
+                        "label": "Top-10 Accuracy",
+                        "value": f"{top10_hits} / 10",
+                        "note": f"{rep_brief['circuit_label']} · {rep_brief['strategy_label']}",
+                    },
+                    {
+                        "label": "Classified Pos MAE",
+                        "value": f"{mae_gp:.2f} pos",
+                        "note": f"Strictly pre-R{rnd_i:02d} ratings only",
+                    },
+                ]
+            ),
+            unsafe_allow_html=True,
+        )
+
+        st.markdown(
+            render_section_head(
+                f"2026 {rmeta['Race']} — Predicted vs. Actual Result",
+                f"STRICTLY OUT-OF-TIME (TRAINED 2019–2025) · {replay_mode.upper()}",
+            ),
+            unsafe_allow_html=True,
+        )
+        comp_disp = comp[
+            [
+                "PredictedFinish",
+                "Position",
+                "GridPosition",
+                "Driver",
+                "Team",
+                "WinProb",
+                "PodiumProb",
+                "Points",
+                "Status",
+            ]
+        ].round({"WinProb": 1, "PodiumProb": 1})
+        st.dataframe(
+            comp_disp,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "PredictedFinish": st.column_config.NumberColumn("Pred", format="%02d", width="small"),
+                "Position": st.column_config.NumberColumn("Act", format="%02d", width="small"),
+                "GridPosition": st.column_config.NumberColumn("Grid", format="P%d", width="small"),
+                "WinProb": st.column_config.ProgressColumn("Win %", format="%.1f%%", min_value=0, max_value=60),
+                "PodiumProb": st.column_config.NumberColumn("Pod %", format="%.1f%%"),
+                "Points": st.column_config.NumberColumn("Act Pts", format="%.0f"),
+            },
+        )
+
+        if not per_race_summary.empty:
+            st.markdown(
+                render_section_head(
+                    "Multi-Season Per-Race Benchmark (All 137 Grands Prix, 2021–2026)",
+                    "STRICT OUT-OF-TIME WALK-FORWARD ACCURACY",
+                ),
+                unsafe_allow_html=True,
+            )
+            st.dataframe(
+                per_race_summary,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "RacesEvaluated": st.column_config.NumberColumn("GPs", format="%d", width="small"),
+                    "PosMAE": st.column_config.NumberColumn("Pos MAE", format="%.2f"),
+                    "SpearmanRho": st.column_config.NumberColumn("Spearman ρ", format="%.3f"),
+                    "WinnerHitPct": st.column_config.NumberColumn("Exact Winner %", format="%.1f%%"),
+                    "WinnerInTop3Pct": st.column_config.NumberColumn("Winner in Top 3", format="%.1f%%"),
+                    "AvgPodiumHits": st.column_config.NumberColumn("Avg Podium (/3)", format="%.2f"),
+                    "Top10AccuracyPct": st.column_config.NumberColumn("Top-10 Acc %", format="%.1f%%"),
+                },
+            )
 
 
 # ===========================================================================
