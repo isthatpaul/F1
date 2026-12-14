@@ -1,0 +1,7 @@
+Year,IsRegReset,RaceScoreR2,RacePosMAE,RaceSpearman,DNFAuc,PreseasonChampMAE,PreseasonChampRMSE,PreseasonChampR2,PreseasonSpearman,PreseasonPredChamp,PreseasonTop3Hits,Round5ChampMAE,Round5ChampRMSE,Round5ChampR2,Round5Spearman,Round5PredChamp,Round5Top3Hits,ActualChamp,ChampHitR0,ChampHitR5
+2021,False,0.5829,2.89,0.7643,0.5163,39.95,54.16,0.7826,0.8597,Lewis Hamilton,3,18.5,26.72,0.9471,0.9725,Lewis Hamilton,3,Max Verstappen,0,0
+2022,True,0.6294,2.96,0.7881,0.5099,73.11,89.91,0.5462,0.8251,Max Verstappen,1,33.28,43.57,0.8899,0.9155,Max Verstappen,2,Max Verstappen,1,1
+2023,False,0.5933,3.05,0.7651,0.4978,42.5,65.84,0.7761,0.8853,Max Verstappen,2,39.98,59.4,0.8178,0.9312,Max Verstappen,2,Max Verstappen,1,1
+2024,False,0.6141,2.99,0.7874,0.6138,51.45,67.89,0.7813,0.9007,Max Verstappen,2,42.22,64.15,0.802,0.8668,Max Verstappen,2,Max Verstappen,1,1
+2025,False,0.5201,3.4,0.6851,0.5327,50.75,70.3,0.7579,0.7663,Charles Leclerc,2,25.1,30.89,0.9533,0.8536,Oscar Piastri,3,Lando Norris,0,0
+2026,True,0.6578,2.95,0.8221,0.6118,77.05,104.37,0.411,0.5666,Max Verstappen,1,32.93,42.22,0.9036,0.9454,Kimi Antonelli,2,Kimi Antonelli,0,1
