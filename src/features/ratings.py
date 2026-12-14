@@ -321,6 +321,16 @@ class RatingState:
                     self.driver_last_team[drv] = team
 
 
+def replay_rating_state(race_results_df: pd.DataFrame) -> RatingState:
+    """Fast chronological replay returning only the final RatingState (skips feature table emission)."""
+    df = race_results_df.sort_values(["Year", "Round", "Position"], na_position="last")
+    state = RatingState()
+    for (year, _), race_df in df.groupby(["Year", "Round"], sort=True):
+        state.start_new_season(int(year))
+        state.update_after_race(race_df)
+    return state
+
+
 def build_chronological_race_features(
     race_results_df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, RatingState]:

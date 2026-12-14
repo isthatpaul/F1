@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.features.ratings import RatingState, build_chronological_race_features
+from src.features.ratings import RatingState, replay_rating_state
 from src.models.simulator import simulate_season
 from src.models.train_model import RaceEnsembleModel, load_model, run_training_and_validation
 from src.utils.config import (
@@ -28,7 +28,7 @@ from src.utils.config import (
 
 def build_2027_rating_state(raw_df: pd.DataFrame) -> tuple[RatingState, dict[str, float]]:
     """Replay 2018-2026 chronologically and apply inter-season transition to 2027."""
-    _, state = build_chronological_race_features(raw_df)
+    state = replay_rating_state(raw_df)
     state.start_new_season(FORECAST_YEAR)
 
     prev_pts = (
