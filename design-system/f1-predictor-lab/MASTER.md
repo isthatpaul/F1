@@ -1,39 +1,24 @@
-# Design System: F1 Predictor Lab
+# Design System: F1 Predictor Lab (Impeccable Carbon Timing-Tower Edition)
 
-Generated with `ui-ux-pro-max` (`--design-system --density 8 --tokens css`).
+Supersedes the initial glassmorphic draft with an anti-slop **Carbon & Asphalt Editorial Timing Sheet** system defined in `.impeccable.md`.
 
-## Design Dials
-- **Density:** 8/10 — Dense / Telemetry Dashboard
-- **Pattern:** Real-Time / Operations Telemetry Console
-- **Style:** Dark Glassmorphism with Motorsport Pit-Wall Precision
+## Surface & Ink Tokens
 
-## Color Tokens
-
-| Role | Hex | CSS Variable |
-| :--- | :--- | :--- |
-| Primary | `#1E293B` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#334155` | `--color-secondary` |
-| On Secondary | `#FFFFFF` | `--color-on-secondary` |
-| Accent / Status Green | `#22C55E` | `--color-accent` |
-| On Accent | `#0F172A` | `--color-on-accent` |
-| Background Canvas | `#0F172A` | `--color-background` |
-| Foreground Text | `#F8FAFC` | `--color-foreground` |
-| Glass Card | `#1B2336` | `--color-card` |
-| Muted Surface | `#272F42` | `--color-muted` |
-| Muted Foreground | `#94A3B8` | `--color-muted-foreground` |
-| Border | `#475569` | `--color-border` |
-| Destructive / Alert | `#EF4444` | `--color-destructive` |
-| Focus Ring | `#FFFFFF` | `--color-ring` |
+| Role | Hex | OKLCH | CSS Variable |
+| :--- | :--- | :--- | :--- |
+| Canvas | `#0B0C0E` | `oklch(15% 0.005 260)` | `--bg-canvas` |
+| Surface | `#121418` | `oklch(19% 0.006 260)` | `--bg-surface` |
+| Elevated | `#181B21` | `oklch(22.5% 0.007 260)` | `--bg-elevated` |
+| Hairline | `#252932` | `oklch(28% 0.009 260)` | `--border-hairline` |
+| Strong Rule | `#343A46` | `oklch(34% 0.011 260)` | `--border-strong` |
+| Primary Ink | `#F3F4F6` | `oklch(96% 0.003 260)` | `--ink-primary` |
+| Secondary Ink | `#9EA4B0` | `oklch(71% 0.012 260)` | `--ink-secondary` |
+| Muted Ink | `#6E7582` | `oklch(56% 0.012 260)` | `--ink-muted` |
+| Brand Signal | `#E10600` | `oklch(55% 0.23 27)` | `--accent-signal` |
+| Positive Delta | `#34D399` | `oklch(77% 0.14 162)` | `--accent-positive` |
+| Forecast Amber | `#F59E0B` | `oklch(77% 0.16 70)` | `--accent-amber` |
 
 ## Typography
-- **Data / Headings:** `Fira Code` (tabular numerals for points, probabilities, lap gaps)
-- **Body / Controls:** `Fira Sans` (clean high-legibility UI labels)
-
-## Chart & UX Rules Applied
-- Zero emojis as UI icons — crisp inline SVG telemetry icons only.
-- Accessible horizontal bar charts with direct labels + P10–P90 Monte Carlo error bars (never relying on color alone).
-- Solid actual vs. dashed forecast lines with shaded confidence bands on backtest trajectories.
-- Visible sortable data tables paired with every major chart.
-- High-contrast dark surfaces (`#F8FAFC` on `#0F172A` / `#1B2336`, >12:1 contrast ratio).
-- Visible `:focus-visible` keyboard focus rings and `@media (prefers-reduced-motion: reduce)` support.
+- **Display:** `Space Grotesk`
+- **Body:** `IBM Plex Sans`
+- **Data / Numerals:** `IBM Plex Mono` (`tabular-nums`)

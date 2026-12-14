@@ -1,29 +1,20 @@
-/* Design Tokens - Generated via ui-ux-pro-max */
+/* Design Tokens - Impeccable Carbon Timing-Tower System */
 
 :root {
-  --color-primary: #1E293B;
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #334155;
-  --color-on-secondary: #FFFFFF;
-  --color-accent: #22C55E;
-  --color-on-accent: #0F172A;
-  --color-background: #0F172A;
-  --color-foreground: #F8FAFC;
-  --color-card: #1B2336;
-  --color-card-foreground: #F8FAFC;
-  --color-muted: #272F42;
-  --color-muted-foreground: #94A3B8;
-  --color-border: #475569;
-  --color-destructive: #EF4444;
-  --color-on-destructive: #000000;
-  --color-ring: #FFFFFF;
-  --font-heading: "Fira Code", monospace;
-  --font-body: "Fira Sans", sans-serif;
-  --space-xs: 2px;
-  --space-sm: 4px;
-  --space-md: 8px;
-  --space-lg: 12px;
-  --space-xl: 16px;
-  --space-2xl: 24px;
-  --space-3xl: 32px;
+  --bg-canvas: #0B0C0E;
+  --bg-surface: #121418;
+  --bg-elevated: #181B21;
+  --border-hairline: #252932;
+  --border-strong: #343A46;
+  --ink-primary: #F3F4F6;
+  --ink-secondary: #9EA4B0;
+  --ink-muted: #6E7582;
+  --accent-signal: #E10600;
+  --accent-signal-text: #F87171;
+  --accent-positive: #34D399;
+  --accent-amber: #F59E0B;
+  --accent-cyan: #38BDF8;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-body: "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
 }
