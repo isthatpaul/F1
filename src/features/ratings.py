@@ -136,7 +136,11 @@ class RatingState:
             d_skill = self.driver_skill[driver]
             d_q_skill = self.driver_quali_skill[driver]
             d_r_skill = self.driver_race_skill[driver]
-            d_form = self.driver_form[driver]
+            # If driver just switched to a new constructor, re-anchor form to the new car + driver skill
+            if self.driver_last_team.get(driver) != team:
+                d_form = t_race + DRIVER_WEIGHT_IN_PACE * d_skill
+            else:
+                d_form = self.driver_form[driver]
 
         d_craft = self.driver_racecraft[driver]
         d_dnf = self.driver_dnf_num[driver] / max(self.driver_dnf_den[driver], 1.0)
